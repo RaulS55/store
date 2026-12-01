@@ -4,6 +4,7 @@ import '../data/session_store.dart';
 import '../features/auth/accept_invite_page.dart';
 import '../features/auth/join_company_page.dart';
 import '../features/auth/loading_page.dart';
+import '../features/auth/password_reset_page.dart';
 import '../features/auth/sign_in_page.dart';
 import '../features/auth/sign_up_page.dart';
 import '../features/catalog/catalog_cart_page.dart';
@@ -62,6 +63,10 @@ GoRouter createRouter(
       GoRoute(
         path: '/registro',
         builder: (context, state) => const SignUpPage(),
+      ),
+      GoRoute(
+        path: '/recuperar',
+        builder: (context, state) => const PasswordResetPage(),
       ),
       GoRoute(
         path: '/invitar/:companyId/:invitationId',
@@ -231,7 +236,11 @@ String? sessionRedirect(SessionStore session, String path, {String? resume}) {
     return '/ingresar';
   }
   if (session.isSignedIn) {
-    if (path == '/ingresar' || path == '/registro' || isJoin || isInvite) {
+    if (path == '/ingresar' ||
+        path == '/registro' ||
+        path == '/recuperar' ||
+        isJoin ||
+        isInvite) {
       return '/';
     }
     if (path == '/equipo' && !session.canViewTeam) return '/';
@@ -261,6 +270,7 @@ bool _isGuestPath(String path) {
 bool _isAuthPath(String path) {
   return path == '/ingresar' ||
       path == '/registro' ||
+      path == '/recuperar' ||
       path == '/unirse' ||
       path.startsWith('/invitar');
 }

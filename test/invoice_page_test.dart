@@ -46,7 +46,8 @@ void main() {
     expect(find.textContaining('by MODA STOCK'), findsOneWidget);
     expect(find.text('Total a facturar'), findsOneWidget);
     expect(find.text(closed.orderNumber), findsOneWidget);
-    expect(find.text(closed.customer.name), findsOneWidget);
+    expect(find.text('Cliente'), findsNothing);
+    expect(find.text(closed.customer.name), findsNothing);
     expect(find.byKey(const ValueKey('share-order')), findsOneWidget);
     expect(find.byKey(const ValueKey('download-invoice')), findsOneWidget);
     expect(find.text('Descargar factura'), findsNothing);

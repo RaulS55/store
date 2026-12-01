@@ -11,6 +11,8 @@ class FakeAuthClient implements AuthClient {
   var _seq = 0;
   var signInCalls = 0;
   var emitInitial = true;
+  final resetEmails = <String>[];
+  Object? resetFailure;
 
   @override
   Stream<AuthIdentity?> get authStateChanges async* {
@@ -47,6 +49,17 @@ class FakeAuthClient implements AuthClient {
     final uid = 'uid-${++_seq}';
     _accounts[normalized] = (uid: uid, password: password);
     return _emit(AuthIdentity(uid: uid, email: normalized));
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail({required String email}) async {
+    final failure = resetFailure;
+    if (failure != null) throw failure;
+    final normalized = normalizeEmail(email);
+    if (!isValidEmail(normalized)) {
+      throw const SessionException('El email no es válido.');
+    }
+    resetEmails.add(normalized);
   }
 
   @override

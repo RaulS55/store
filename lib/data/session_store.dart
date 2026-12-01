@@ -158,6 +158,21 @@ class SessionStore extends ChangeNotifier {
     });
   }
 
+  Future<void> sendPasswordResetEmail(String email) async {
+    if (!isValidEmail(email)) {
+      throw const SessionException('Ingresá un email válido.');
+    }
+    try {
+      await _auth.sendPasswordResetEmail(email: email);
+    } on SessionException {
+      rethrow;
+    } catch (_) {
+      throw const SessionException(
+        'No se pudo enviar el correo. Probá de nuevo.',
+      );
+    }
+  }
+
   Future<void> signOut() {
     return _run(() async {
       final uid = _user?.id ?? _identity?.uid;

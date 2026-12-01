@@ -154,7 +154,6 @@ class InvoicePage extends StatelessWidget {
                           ),
                           const SizedBox(height: 16),
                           _kv(context, 'Pedido #', order.orderNumber),
-                          _kv(context, 'Cliente', customer.name),
                           _kv(
                             context,
                             'WhatsApp',

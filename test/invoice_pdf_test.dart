@@ -99,8 +99,9 @@ void main() {
     expect(text, contains('MODA'));
     expect(text, contains('STOCK'));
     expect(text, contains('PED-1042'));
-    expect(text, contains('Mónica'));
-    expect(text, contains('Fernández'));
+    expect(text, isNot(contains('Cliente')));
+    expect(text, isNot(contains('Mónica')));
+    expect(text, isNot(contains('Fernández')));
     expect(text, contains('TST-0001'));
     expect(text, isNot(contains('TST-0001-M-NEGRO')));
     expect(text, contains('REMERA'));

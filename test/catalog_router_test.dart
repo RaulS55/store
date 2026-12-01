@@ -25,6 +25,7 @@ void main() {
     expect(sessionRedirect(session, '/catalogo/co1'), isNull);
     expect(sessionRedirect(session, '/catalogo/co1/pedido'), isNull);
     expect(sessionRedirect(session, '/catalogo/co1/producto/p1'), isNull);
+    expect(sessionRedirect(session, '/recuperar'), isNull);
   });
 
   test('catalog paths stay reachable when the owner is signed in', () async {
@@ -32,6 +33,7 @@ void main() {
     addTearDown(session.dispose);
 
     expect(sessionRedirect(session, '/ingresar'), '/');
+    expect(sessionRedirect(session, '/recuperar'), '/');
     expect(sessionRedirect(session, '/catalogo/${session.companyId}'), isNull);
     expect(
       sessionRedirect(session, '/catalogo/${session.companyId}/pedido'),
@@ -54,6 +56,7 @@ void main() {
     );
     expect(sessionRedirect(session, '/cargando'), '/');
     expect(sessionRedirect(session, '/cargando', resume: '/ingresar'), '/');
+    expect(sessionRedirect(session, '/cargando', resume: '/recuperar'), '/');
     expect(
       sessionRedirect(session, '/cargando', resume: 'https://evil.test'),
       '/',

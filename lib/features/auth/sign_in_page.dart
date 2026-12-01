@@ -8,6 +8,7 @@ import '../../models/email.dart';
 import '../../theme/tokens.dart';
 import 'auth_layout.dart';
 import 'invite_ref.dart';
+import 'password_reset_page.dart';
 
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
@@ -25,6 +26,7 @@ class _SignInPageState extends State<SignInPage> {
   bool _showCode = false;
   bool _obscurePassword = true;
   bool _submitting = false;
+  bool _emailSeeded = false;
   String? _error;
 
   @override
@@ -36,8 +38,25 @@ class _SignInPageState extends State<SignInPage> {
     super.dispose();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_emailSeeded) return;
+    _emailSeeded = true;
+    final email = GoRouterState.of(context).uri.queryParameters['email'] ?? '';
+    if (isValidEmail(email) && _email.text.isEmpty) {
+      _email.text = normalizeEmail(email);
+    }
+  }
+
   InviteRef? get _invite {
     return InviteRef.fromQuery(GoRouterState.of(context).uri);
+  }
+
+  void _openPasswordReset() {
+    context.go(
+      authReturnLocation('/recuperar', email: _email.text, invite: _invite),
+    );
   }
 
   void _revealCode() {
@@ -139,6 +158,18 @@ class _SignInPageState extends State<SignInPage> {
                         : Icons.visibility_off_outlined,
                   ),
                 ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _openPasswordReset,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('¿Olvidaste tu contraseña?'),
               ),
             ),
             if (invite == null && _showCode) ...[
