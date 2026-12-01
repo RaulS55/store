@@ -890,6 +890,12 @@ class Product {
     return true;
   }
 
+  /// El detalle lista los talles si hay más de uno, o si alguno tiene equivalente.
+  bool get showsSizeSummary {
+    if (sizes.length != 1) return sizes.isNotEmpty;
+    return !equivalentMatchesGarmentSize;
+  }
+
   String get colorLabel => colors.map((c) => c.name).join(' / ');
 
   SwatchColor get color => colors.isEmpty

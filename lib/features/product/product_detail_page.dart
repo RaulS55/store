@@ -14,7 +14,6 @@ import '../../widgets/product_image.dart';
 import '../../widgets/product_image_pager.dart';
 import '../../widgets/product_meta_chips.dart';
 import '../../widgets/product_phone_gallery.dart';
-import '../../widgets/qty_stepper.dart';
 import '../../widgets/stock_dot.dart';
 import '../../widgets/variant_picker.dart';
 import '../order/order_actions.dart';
@@ -40,7 +39,7 @@ class ProductDetailPage extends StatefulWidget {
 class _ProductDetailPageState extends State<ProductDetailPage> {
   int _index = 0;
   VariantSelection _selection = const VariantSelection();
-  int _qty = 1;
+  final Map<String, int> _quantities = {};
   String? _prefetchedId;
 
   /// Tras agregar al pedido, no reponer la elección ni el talle único
@@ -59,7 +58,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     if (oldWidget.id != widget.id) {
       _prefetchedId = null;
       _selection = const VariantSelection();
-      _qty = 1;
+      _quantities.clear();
       _selectionCleared = false;
       _prefetchGallery();
     }
@@ -81,8 +80,22 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     setState(() {
       _selectionCleared = false;
       _selection = selection;
-      _qty = 1;
     });
+  }
+
+  String _quantityKey(ProductVariant variant) =>
+      '${variant.color}|${variant.size}';
+
+  int _quantityFor(ProductVariant variant) {
+    final stored = _quantities[_quantityKey(variant)] ?? 1;
+    final cap = variant.stock < 1 ? 1 : variant.stock;
+    if (stored < 1) return 1;
+    if (stored > cap) return cap;
+    return stored;
+  }
+
+  void _setQuantity(ProductVariant variant, int quantity) {
+    setState(() => _quantities[_quantityKey(variant)] = quantity);
   }
 
   @override
@@ -97,7 +110,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final images = product.images.isEmpty ? [''] : product.images;
     final variants = selection.addableVariants(product);
     final canAdd = variants.isNotEmpty;
-    final qtyMax = selection.quantityCap(product);
     final variant = variants.length == 1 ? variants.first : null;
     final wide = AppBreakpoints.isWide(context);
     final canDelete = canDeleteProduct(context);
@@ -181,9 +193,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       onIndex: (i) => setState(() => _index = i),
                       selection: selection,
                       onSelection: _onSelection,
-                      qty: _qty,
-                      qtyMax: qtyMax,
-                      onQty: (q) => setState(() => _qty = q),
+                      quantityFor: _quantityFor,
+                      onQuantityChanged: _setQuantity,
                       canAdd: canAdd,
                       variant: variant,
                       onAdd: () => _add(store, product),
@@ -246,29 +257,17 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     const SizedBox(height: 16),
                     ProductMetaChips(product: product),
                     ?lotSection,
-                    if (product.sizes.isNotEmpty) ..._productSizeAttrs(product),
-                    const SizedBox(height: 12),
                     VariantPicker(
                       product: product,
                       selection: selection,
                       onChanged: _onSelection,
+                      quantityFor: _quantityFor,
+                      onQuantityChanged: _setQuantity,
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Text(
-                          'Cantidad',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                        const Spacer(),
-                        QtyStepper(
-                          value: _qty,
-                          min: 1,
-                          max: qtyMax,
-                          onChanged: (q) => setState(() => _qty = q),
-                        ),
-                      ],
-                    ),
+                    if (product.showsSizeSummary) ...[
+                      const SizedBox(height: 12),
+                      ..._productSizeAttrs(product),
+                    ],
                     const SizedBox(height: 16),
                   ],
                 ],
@@ -322,7 +321,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       if (store.addToOrder(
         product,
         variant,
-        quantity: _qty,
+        quantity: _quantityFor(variant),
         orderId: order.id,
       )) {
         added.add(variant);
@@ -331,7 +330,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     if (added.isEmpty || !mounted) return;
     setState(() {
       _selection = const VariantSelection();
-      _qty = 1;
+      _quantities.clear();
       _selectionCleared = true;
     });
     final detail = [
@@ -355,9 +354,8 @@ class _WideDetail extends StatelessWidget {
     required this.onIndex,
     required this.selection,
     required this.onSelection,
-    required this.qty,
-    required this.qtyMax,
-    required this.onQty,
+    required this.quantityFor,
+    required this.onQuantityChanged,
     required this.canAdd,
     required this.variant,
     required this.onAdd,
@@ -372,9 +370,8 @@ class _WideDetail extends StatelessWidget {
   final ValueChanged<int> onIndex;
   final VariantSelection selection;
   final ValueChanged<VariantSelection> onSelection;
-  final int qty;
-  final int qtyMax;
-  final ValueChanged<int> onQty;
+  final int Function(ProductVariant variant) quantityFor;
+  final void Function(ProductVariant variant, int quantity) onQuantityChanged;
   final bool canAdd;
   final ProductVariant? variant;
   final VoidCallback onAdd;
@@ -486,7 +483,7 @@ class _WideDetail extends StatelessWidget {
                 lotSection!,
               ],
               const SizedBox(height: 16),
-              if (product.sizes.isNotEmpty) ...[
+              if (product.showsSizeSummary) ...[
                 ..._productSizeAttrs(product),
                 const SizedBox(height: 12),
               ],
@@ -494,20 +491,17 @@ class _WideDetail extends StatelessWidget {
                 product: product,
                 selection: selection,
                 onChanged: onSelection,
+                quantityFor: quantityFor,
+                onQuantityChanged: onQuantityChanged,
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  QtyStepper(value: qty, min: 1, max: qtyMax, onChanged: onQty),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: canAdd ? onAdd : null,
-                      icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                      label: const Text('Agregar al pedido'),
-                    ),
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: canAdd ? onAdd : null,
+                  icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                  label: const Text('Agregar al pedido'),
+                ),
               ),
               TextButton(onPressed: onEdit, child: const Text('Editar prenda')),
               if (onDelete != null)

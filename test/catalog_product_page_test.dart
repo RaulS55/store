@@ -290,7 +290,7 @@ void main() {
     expect(shared, 'https://app.modastore.org/catalogo/co1/producto/p-test');
   });
 
-  testWidgets('client catalog shows one size when equivalents match', (
+  testWidgets('client catalog hides a single size without an equivalent', (
     tester,
   ) async {
     _setPhoneView(tester);
@@ -299,7 +299,7 @@ void main() {
     await tester.pumpWidget(_app(bindings));
     await tester.pumpAndSettle();
 
-    expect(find.text('Talle'), findsOneWidget);
+    expect(find.text('Talle'), findsNothing);
     expect(find.text('M'), findsWidgets);
     expect(find.text('Talle en prenda'), findsNothing);
     expect(find.text('Talle equivalente'), findsNothing);

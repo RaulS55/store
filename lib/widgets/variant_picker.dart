@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/product.dart';
 import '../theme/tokens.dart';
+import 'qty_stepper.dart';
 
 class VariantSelection {
   const VariantSelection({this.picks = const {}});
@@ -115,11 +116,15 @@ class VariantPicker extends StatelessWidget {
     required this.product,
     required this.selection,
     required this.onChanged,
+    this.quantityFor,
+    this.onQuantityChanged,
   });
 
   final Product product;
   final VariantSelection selection;
   final ValueChanged<VariantSelection> onChanged;
+  final int Function(ProductVariant variant)? quantityFor;
+  final void Function(ProductVariant variant, int quantity)? onQuantityChanged;
 
   String _sizeChipLabel(Product product, String size) {
     final equivalent = product.equivalentSizeFor(size);
@@ -159,7 +164,11 @@ class VariantPicker extends StatelessWidget {
           const SizedBox(height: 10),
         ],
         const SizedBox(height: 4),
-        _StockLine(variants: variants, hasSizes: selection.hasSizes),
+        _SelectionBar(
+          variants: variants,
+          quantityFor: quantityFor,
+          onQuantityChanged: onQuantityChanged,
+        ),
       ],
     );
   }
@@ -347,47 +356,129 @@ class _ColorGroup extends StatelessWidget {
   }
 }
 
-class _StockLine extends StatelessWidget {
-  const _StockLine({required this.variants, required this.hasSizes});
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.variants,
+    required this.quantityFor,
+    required this.onQuantityChanged,
+  });
 
   final List<ProductVariant> variants;
-  final bool hasSizes;
+  final int Function(ProductVariant variant)? quantityFor;
+  final void Function(ProductVariant variant, int quantity)? onQuantityChanged;
 
   @override
   Widget build(BuildContext context) {
-    final available = variants.isNotEmpty;
-    final minStock = available
-        ? variants
-              .map((variant) => variant.stock)
-              .reduce((a, b) => a < b ? a : b)
-        : 0;
-    final colorCount = variants.map((variant) => variant.color).toSet().length;
-    final message = !hasSizes
-        ? 'Elegí uno o más talles'
-        : !available
-        ? 'Esos talles no tienen stock'
-        : variants.length == 1
-        ? '${variants.first.size} ${variants.first.color}: ${variants.first.stock} u.'
-        : colorCount == 1
-        ? '${variants.length} talles · stock mínimo: $minStock u.'
-        : '${variants.length} variantes · stock mínimo: $minStock u.';
+    final selected = variants.isNotEmpty;
+    final showQuantity = selected && onQuantityChanged != null;
+    final theme = Theme.of(context);
+    final titleStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: FontWeight.w700,
+      fontSize: 13,
+      height: 1.1,
+    );
+    final subtitleStyle = theme.textTheme.labelSmall?.copyWith(
+      color: AppColors.mutedText,
+      fontSize: 10,
+      height: 1.1,
+    );
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          Icons.inventory_2_outlined,
-          size: 18,
-          color: available ? AppColors.stockOk : AppColors.mutedText,
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(
+            Icons.inventory_2_outlined,
+            size: 16,
+            color: selected ? AppColors.stockOk : AppColors.mutedText,
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            message,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: available ? null : AppColors.slate,
-            ),
+          child: selected
+              ? Column(
+                  children: [
+                    for (var i = 0; i < variants.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 6),
+                      _SelectionLine(
+                        title: '${variants[i].size} ${variants[i].color}',
+                        subtitle: showQuantity ? 'Cantidad' : null,
+                        titleStyle: titleStyle,
+                        subtitleStyle: subtitleStyle,
+                        stepper: showQuantity
+                            ? QtyStepper(
+                                value: _shownQuantity(variants[i], quantityFor),
+                                min: 1,
+                                max: variants[i].stock < 1
+                                    ? 1
+                                    : variants[i].stock,
+                                compact: true,
+                                onChanged: (quantity) =>
+                                    onQuantityChanged!(variants[i], quantity),
+                              )
+                            : null,
+                      ),
+                    ],
+                  ],
+                )
+              : _SelectionLine(
+                  title: 'Sin selección',
+                  subtitle: 'Toca un talle arriba',
+                  titleStyle: titleStyle,
+                  subtitleStyle: subtitleStyle,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+int _shownQuantity(
+  ProductVariant variant,
+  int Function(ProductVariant variant)? quantityFor,
+) {
+  final stored = quantityFor?.call(variant) ?? 1;
+  final cap = variant.stock < 1 ? 1 : variant.stock;
+  if (stored < 1) return 1;
+  if (stored > cap) return cap;
+  return stored;
+}
+
+class _SelectionLine extends StatelessWidget {
+  const _SelectionLine({
+    required this.title,
+    required this.titleStyle,
+    required this.subtitleStyle,
+    this.subtitle,
+    this.stepper,
+  });
+
+  final String title;
+  final String? subtitle;
+  final TextStyle? titleStyle;
+  final TextStyle? subtitleStyle;
+  final Widget? stepper;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: titleStyle,
+              ),
+              if (subtitle != null)
+                Text(subtitle!, maxLines: 1, style: subtitleStyle),
+            ],
           ),
         ),
+        if (stepper != null) ...[const SizedBox(width: 8), stepper!],
       ],
     );
   }

@@ -147,6 +147,7 @@ void main() {
     expect(brand.dy, closeTo(category.dy, 1));
     expect(category.dx, lessThan(audience.dx));
     expect(audience.dx, lessThan(brand.dx));
+    expect(find.text('TALLE'), findsNothing);
   });
 
   testWidgets('detail shows how many units remain of each size and color', (

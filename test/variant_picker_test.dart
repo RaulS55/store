@@ -98,6 +98,9 @@ void main() {
       tester.getTopLeft(_sizeChip('Negro', 'M')).dx,
       lessThan(tester.getTopLeft(_sizeChip('Negro', 'L')).dx),
     );
+    expect(find.text('Sin selección'), findsOneWidget);
+    expect(find.text('Toca un talle arriba'), findsOneWidget);
+    expect(find.text('Elegí uno o más talles'), findsNothing);
 
     await tester.tap(_sizeChip('Negro', 'L'));
     await tester.pump();
@@ -110,7 +113,9 @@ void main() {
       [for (final variant in selection.addableVariants(product)) variant.size],
       ['S', 'L'],
     );
-    expect(find.text('2 talles · stock mínimo: 4 u.'), findsOneWidget);
+    expect(find.text('S Negro'), findsOneWidget);
+    expect(find.text('L Negro'), findsOneWidget);
+    expect(find.text('S, L Negro'), findsNothing);
   });
 
   testWidgets('sizes of different colors stay selected together', (
@@ -149,7 +154,9 @@ void main() {
       ],
       ['Negro L', 'Rojo M'],
     );
-    expect(find.text('2 variantes · stock mínimo: 2 u.'), findsOneWidget);
+    expect(find.text('L Negro'), findsOneWidget);
+    expect(find.text('M Rojo'), findsOneWidget);
+    expect(find.text('L Negro · M Rojo'), findsNothing);
   });
 
   testWidgets('sheet can add several sizes of the same color', (tester) async {
@@ -305,5 +312,53 @@ void main() {
       find.descendant(of: _sizeChip('Rosa', 'M'), matching: find.text('+9u')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('each chosen size gets its own quantity stepper', (tester) async {
+    final product = _garment();
+    var selection = const VariantSelection();
+    final quantities = <String, int>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return VariantPicker(
+                product: product,
+                selection: selection,
+                onChanged: (next) => setState(() => selection = next),
+                quantityFor: (variant) =>
+                    quantities['${variant.color}|${variant.size}'] ?? 1,
+                onQuantityChanged: (variant, quantity) => setState(
+                  () =>
+                      quantities['${variant.color}|${variant.size}'] = quantity,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.remove), findsNothing);
+
+    await tester.tap(_sizeChip('Negro', 'L'));
+    await tester.pump();
+    await tester.tap(_sizeChip('Negro', 'S'));
+    await tester.pump();
+
+    expect(find.text('S Negro'), findsOneWidget);
+    expect(find.text('L Negro'), findsOneWidget);
+    expect(find.text('Cantidad'), findsNWidgets(2));
+    expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.remove), findsNWidgets(2));
+
+    final addButtons = find.byIcon(Icons.add);
+    await tester.tap(addButtons.at(1));
+    await tester.pump();
+    expect(quantities['Negro|L'], 2);
+    expect(quantities['Negro|S'], isNull);
   });
 }

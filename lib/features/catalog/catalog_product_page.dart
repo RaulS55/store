@@ -12,7 +12,6 @@ import '../../widgets/product_equivalent_sizes.dart';
 import '../../widgets/product_image.dart';
 import '../../widgets/product_meta_chips.dart';
 import '../../widgets/product_phone_gallery.dart';
-import '../../widgets/qty_stepper.dart';
 import '../../widgets/stock_dot.dart';
 import '../../widgets/variant_picker.dart';
 import '../product/product_share_button.dart';
@@ -51,7 +50,7 @@ class _CatalogProductView extends StatefulWidget {
 class _CatalogProductViewState extends State<_CatalogProductView> {
   int _index = 0;
   VariantSelection _selection = const VariantSelection();
-  int _qty = 1;
+  final Map<String, int> _quantities = {};
   String? _prefetchedId;
 
   @override
@@ -84,7 +83,7 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
     final variants = _effective(product).addableVariants(product);
     if (variants.isEmpty) return;
     for (final variant in variants) {
-      store.addToCart(product, variant, quantity: _qty);
+      store.addToCart(product, variant, quantity: _quantityFor(variant));
     }
     if (!mounted) return;
     AppSnackBar.show(
@@ -92,6 +91,21 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
       key: const ValueKey('catalog-added-snackbar'),
       content: Text('Agregamos ${product.name} al pedido.'),
     );
+  }
+
+  String _quantityKey(ProductVariant variant) =>
+      '${variant.color}|${variant.size}';
+
+  int _quantityFor(ProductVariant variant) {
+    final stored = _quantities[_quantityKey(variant)] ?? 1;
+    final cap = variant.stock < 1 ? 1 : variant.stock;
+    if (stored < 1) return 1;
+    if (stored > cap) return cap;
+    return stored;
+  }
+
+  void _setQuantity(ProductVariant variant, int quantity) {
+    setState(() => _quantities[_quantityKey(variant)] = quantity);
   }
 
   @override
@@ -124,7 +138,6 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
     final images = product.images.isEmpty ? [''] : product.images;
     final variants = selection.addableVariants(product);
     final canAdd = variants.isNotEmpty;
-    final qtyMax = selection.quantityCap(product);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -235,37 +248,20 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
                   ),
                   const SizedBox(height: 16),
                   ProductMetaChips(product: product),
-                  if (product.sizes.isNotEmpty) ...[
+                  VariantPicker(
+                    product: product,
+                    selection: selection,
+                    onChanged: (s) => setState(() => _selection = s),
+                    quantityFor: _quantityFor,
+                    onQuantityChanged: _setQuantity,
+                  ),
+                  if (product.showsSizeSummary) ...[
+                    const SizedBox(height: 12),
                     if (product.equivalentMatchesGarmentSize)
                       _Attr('Talle', product.sizeLabel)
                     else
                       ProductEquivalentSizes(product: product),
                   ],
-                  const SizedBox(height: 12),
-                  VariantPicker(
-                    product: product,
-                    selection: selection,
-                    onChanged: (s) => setState(() {
-                      _selection = s;
-                      _qty = 1;
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Text(
-                        'Cantidad',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const Spacer(),
-                      QtyStepper(
-                        value: _qty,
-                        min: 1,
-                        max: qtyMax,
-                        onChanged: (q) => setState(() => _qty = q),
-                      ),
-                    ],
-                  ),
                 ],
               ),
             ),
