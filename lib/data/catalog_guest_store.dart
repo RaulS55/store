@@ -46,6 +46,9 @@ class CatalogGuestStore extends ChangeNotifier implements ProductFilterHost {
   @override
   bool get listsOutOfStock => false;
 
+  @override
+  bool get showsUnassignedLotFilter => false;
+
   CatalogGuestStore({
     required this.companyId,
     required CompanyAccess companies,

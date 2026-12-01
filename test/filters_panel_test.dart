@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:store_app/data/app_store.dart';
+import 'package:store_app/data/session_store.dart';
 import 'package:store_app/features/stock/filters_panel.dart';
+import 'package:store_app/models/company_role.dart';
 import 'package:store_app/models/product.dart';
 import 'package:store_app/theme/app_theme.dart';
 
 import 'fakes/catalog_harness.dart';
+import 'fakes/session_harness.dart';
 
 Product _sizedProduct() {
   final stamp = DateTime.utc(2026, 9, 11);
@@ -32,9 +35,12 @@ Product _sizedProduct() {
   );
 }
 
-Widget _app(AppStore store) {
-  return ChangeNotifierProvider.value(
-    value: store,
+Widget _app(AppStore store, {SessionStore? session}) {
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: store),
+      if (session != null) ChangeNotifierProvider.value(value: session),
+    ],
     child: MaterialApp(
       theme: AppTheme.light(),
       home: Scaffold(body: FiltersEditor(host: store)),
@@ -76,6 +82,53 @@ void main() {
     expect(find.text('Público'), findsNothing);
     expect(find.text('Incluir sin stock'), findsNothing);
     expect(find.text('Solo sin stock'), findsNothing);
+    expect(find.text('Solo sin lote'), findsNothing);
+  });
+
+  testWidgets('owner can filter garments that have no lot', (tester) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertProduct(testProduct(id: 'open', name: 'Sin lote'));
+    await store.upsertProduct(
+      testProduct(id: 'assigned', sku: 'TST-0002', lotId: 'l1'),
+    );
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(_app(store, session: session));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Solo sin lote'), findsOneWidget);
+    await tester.tap(find.text('Solo sin lote'));
+    await tester.pump();
+    await tester.tap(find.text('Aplicar filtros'));
+    await tester.pump();
+
+    expect(store.filters.onlyWithoutLot, isTrue);
+    expect(store.filteredProducts.map((product) => product.id), ['open']);
+  });
+
+  testWidgets('employee filters hide the lot filter', (tester) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final store = AppStore();
+    addTearDown(store.dispose);
+    final session = await signedInMemberSession(role: CompanyRole.employee);
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(_app(store, session: session));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Solo sin lote'), findsNothing);
+    expect(find.text('Solo en oferta'), findsOneWidget);
   });
 
   testWidgets('filter sheet lists used audiences', (tester) async {
@@ -140,6 +193,7 @@ void main() {
       expect(find.text('40'), findsNothing);
       expect(find.text('42'), findsNothing);
       expect(find.text('Poco stock'), findsOneWidget);
+      expect(find.text('Sin lote'), findsNothing);
       expect(find.text('Incluir sin stock'), findsNothing);
       expect(find.text('Solo bajo stock'), findsNothing);
       expect(find.text('Solo sin stock'), findsNothing);
@@ -157,6 +211,48 @@ void main() {
       expect(chip.showCheckmark, isFalse);
     },
   );
+
+  testWidgets('web filter bar lets the owner keep garments without a lot', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertProduct(testProduct(id: 'open'));
+    await store.upsertProduct(
+      testProduct(id: 'assigned', sku: 'TST-0002', lotId: 'l1'),
+    );
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: store),
+          ChangeNotifierProvider.value(value: session),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const Scaffold(body: WebFilterBar()),
+        ),
+      ),
+    );
+
+    await tester.tap(find.widgetWithText(FilterChip, 'Sin lote'));
+    await tester.pump();
+
+    final chip = tester.widget<FilterChip>(
+      find.widgetWithText(FilterChip, 'Sin lote'),
+    );
+    expect(chip.selected, isTrue);
+    expect(chip.showCheckmark, isFalse);
+    expect(store.filters.onlyWithoutLot, isTrue);
+    expect(store.filteredProducts.map((product) => product.id), ['open']);
+  });
 
   testWidgets('web filter bar audience chips select the public', (
     tester,
@@ -196,10 +292,7 @@ void main() {
   test('color filters list default colors before added ones', () async {
     final store = AppStore();
     await store.upsertProduct(
-      _coloredProduct('p-1', const [
-        ('Lava', '#AA3300'),
-        ('Rojo', '#C62828'),
-      ]),
+      _coloredProduct('p-1', const [('Lava', '#AA3300'), ('Rojo', '#C62828')]),
     );
     await store.upsertProduct(
       _coloredProduct('p-2', const [

@@ -5,6 +5,7 @@ import '../models/product.dart';
 
 abstract class ProductFilterHost implements Listenable {
   bool get listsOutOfStock;
+  bool get showsUnassignedLotFilter;
 
   ProductFilters get filters;
   ApparelCategory? get chipCategory;

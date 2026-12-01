@@ -79,6 +79,7 @@ bool matchesProductFilters({
     return false;
   }
   if (filters.onlyOnSale && !product.onSale) return false;
+  if (filters.onlyWithoutLot && product.hasLot) return false;
   if (filters.minPrice != null && product.sellingPrice < filters.minPrice!) {
     return false;
   }

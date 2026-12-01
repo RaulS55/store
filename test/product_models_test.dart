@@ -3,6 +3,7 @@ import 'package:store_app/data/app_store.dart';
 import 'package:store_app/models/filters.dart';
 import 'package:store_app/models/product.dart';
 import 'package:store_app/models/product_filter.dart';
+import 'package:store_app/models/stock_layer.dart';
 import 'package:store_app/models/sync_record.dart';
 
 import 'fakes/catalog_harness.dart';
@@ -509,12 +510,73 @@ void main() {
     expect(match(regular, const ProductFilters(onlyOnSale: true)), isFalse);
     expect(const ProductFilters(onlyOnSale: true).isEmpty, isFalse);
     expect(const ProductFilters(onlyOnSale: true).activeCount, 1);
+    expect(const ProductFilters(onlyWithoutLot: true).isEmpty, isFalse);
+    expect(const ProductFilters(onlyWithoutLot: true).activeCount, 1);
     expect(match(sale, const ProductFilters(minPrice: 9000)), isFalse);
     expect(match(sale, const ProductFilters(maxPrice: 8000)), isTrue);
     expect(
       match(regular, const ProductFilters(minPrice: 9000, maxPrice: 9000)),
       isTrue,
     );
+  });
+
+  test('without-lot filter keeps garments that have no lot', () async {
+    final open = testProduct(id: 'open', name: 'Sin lote');
+    final assigned = testProduct(
+      id: 'assigned',
+      sku: 'TST-0002',
+      name: 'Con lote',
+      lotId: 'l1',
+    );
+    final layered = testProduct(id: 'layered', sku: 'TST-0003').copyWith(
+      variants: [
+        ProductVariant(
+          size: 'M',
+          color: 'Negro',
+          colorHex: '#1E1E1E',
+          stock: 2,
+          layers: [StockLayer(lotId: 'l1', quantity: 2, receivedAt: stamp)],
+        ),
+      ],
+    );
+    final unassignedLayers =
+        testProduct(id: 'layers-open', sku: 'TST-0004', lotId: 'l1').copyWith(
+          variants: [
+            ProductVariant(
+              size: 'M',
+              color: 'Negro',
+              colorHex: '#1E1E1E',
+              stock: 2,
+              layers: [StockLayer(lotId: '', quantity: 2, receivedAt: stamp)],
+            ),
+          ],
+        );
+
+    bool match(Product product) {
+      return matchesProductFilters(
+        product: product,
+        searchQuery: '',
+        visibleCategories: const [ApparelCategory.remeras],
+        visibleAudiences: const [],
+        filters: const ProductFilters(onlyWithoutLot: true),
+      );
+    }
+
+    expect(open.hasLot, isFalse);
+    expect(assigned.hasLot, isTrue);
+    expect(layered.hasLot, isTrue);
+    expect(unassignedLayers.hasLot, isFalse);
+    expect(match(open), isTrue);
+    expect(match(assigned), isFalse);
+    expect(match(layered), isFalse);
+    expect(match(unassignedLayers), isTrue);
+
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertProduct(open);
+    await store.upsertProduct(assigned);
+    store.applyFilters(const ProductFilters(onlyWithoutLot: true));
+    expect(store.filteredProducts.map((product) => product.id), ['open']);
   });
 
   test('price sort uses the selling price', () async {

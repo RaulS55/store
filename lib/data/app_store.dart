@@ -37,6 +37,9 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   @override
   bool get listsOutOfStock => true;
 
+  @override
+  bool get showsUnassignedLotFilter => true;
+
   AppStore({
     ProductAccess? products,
     CustomerAccess? customers,

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
 import '../../data/product_filter_host.dart';
+import '../../data/session_store.dart';
 import '../../models/filters.dart';
 import '../../models/product.dart';
 import '../../theme/tokens.dart';
@@ -142,6 +143,9 @@ class _FiltersEditorState extends State<FiltersEditor> {
   Widget build(BuildContext context) {
     final store = widget.host;
     final theme = Theme.of(context);
+    final showWithoutLot =
+        store.showsUnassignedLotFilter &&
+        (context.watch<SessionStore?>()?.canManageLots ?? false);
 
     return AnimatedBuilder(
       animation: store,
@@ -289,6 +293,17 @@ class _FiltersEditorState extends State<FiltersEditor> {
                     activeThumbColor: Colors.white,
                     activeTrackColor: AppColors.terracotta,
                   ),
+                  if (showWithoutLot)
+                    SwitchListTile(
+                      value: _draft.onlyWithoutLot,
+                      onChanged: (v) => setState(
+                        () => _draft = _draft.copyWith(onlyWithoutLot: v),
+                      ),
+                      title: const Text('Solo sin lote'),
+                      contentPadding: EdgeInsets.zero,
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: AppColors.terracotta,
+                    ),
                   if (!widget.host.listsOutOfStock)
                     SwitchListTile(
                       value: _draft.includeOutOfStock,
@@ -482,6 +497,9 @@ class WebFilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = host ?? context.watch<AppStore>();
+    final showWithoutLot =
+        store.showsUnassignedLotFilter &&
+        (context.watch<SessionStore?>()?.canManageLots ?? false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return CompactFilterChips(
@@ -574,6 +592,16 @@ class WebFilterBar extends StatelessWidget {
                           store.filters.copyWith(onlyOnSale: v),
                         ),
                       ),
+                      if (showWithoutLot)
+                        FilterChip(
+                          label: const Text('Sin lote'),
+                          selected: store.filters.onlyWithoutLot,
+                          showCheckmark: false,
+                          selectedColor: AppColors.terracottaChip,
+                          onSelected: (v) => store.applyFilters(
+                            store.filters.copyWith(onlyWithoutLot: v),
+                          ),
+                        ),
                       if (!store.listsOutOfStock)
                         FilterChip(
                           label: const Text('Incluir sin stock'),

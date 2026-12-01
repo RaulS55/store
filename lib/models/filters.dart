@@ -22,6 +22,7 @@ class ProductFilters {
     this.brands = const {},
     this.onlyLowStock = false,
     this.onlyOnSale = false,
+    this.onlyWithoutLot = false,
     this.includeOutOfStock = false,
     this.minPrice,
     this.maxPrice,
@@ -34,6 +35,7 @@ class ProductFilters {
   final Set<String> brands;
   final bool onlyLowStock;
   final bool onlyOnSale;
+  final bool onlyWithoutLot;
   final bool includeOutOfStock;
   final double? minPrice;
   final double? maxPrice;
@@ -46,6 +48,7 @@ class ProductFilters {
       brands.isEmpty &&
       !onlyLowStock &&
       !onlyOnSale &&
+      !onlyWithoutLot &&
       !includeOutOfStock &&
       minPrice == null &&
       maxPrice == null;
@@ -59,6 +62,7 @@ class ProductFilters {
     if (brands.isNotEmpty) n++;
     if (onlyLowStock) n++;
     if (onlyOnSale) n++;
+    if (onlyWithoutLot) n++;
     if (includeOutOfStock) n++;
     if (minPrice != null || maxPrice != null) n++;
     return n;
@@ -72,6 +76,7 @@ class ProductFilters {
     Set<String>? brands,
     bool? onlyLowStock,
     bool? onlyOnSale,
+    bool? onlyWithoutLot,
     bool? includeOutOfStock,
     double? minPrice,
     double? maxPrice,
@@ -85,6 +90,7 @@ class ProductFilters {
       brands: brands ?? this.brands,
       onlyLowStock: onlyLowStock ?? this.onlyLowStock,
       onlyOnSale: onlyOnSale ?? this.onlyOnSale,
+      onlyWithoutLot: onlyWithoutLot ?? this.onlyWithoutLot,
       includeOutOfStock: includeOutOfStock ?? this.includeOutOfStock,
       minPrice: clearPrices ? null : (minPrice ?? this.minPrice),
       maxPrice: clearPrices ? null : (maxPrice ?? this.maxPrice),
