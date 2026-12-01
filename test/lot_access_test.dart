@@ -6,6 +6,7 @@ import 'package:store_app/data/app_store.dart';
 import 'package:store_app/data/session_store.dart';
 import 'package:store_app/models/company_role.dart';
 import 'package:store_app/models/lot.dart';
+import 'package:store_app/models/product.dart';
 import 'package:store_app/routing/app_router.dart';
 import 'package:store_app/theme/app_theme.dart';
 
@@ -333,5 +334,81 @@ void main() {
     await tester.pump();
 
     expect(find.text('No encontramos lotes'), findsOneWidget);
+  });
+
+  testWidgets('lot shows garment counts by size', (tester) async {
+    _setPhoneView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'l1', name: 'Lote feria'));
+    final stamp = DateTime.utc(2026, 9, 11);
+    await store.upsertProduct(
+      Product(
+        id: 'p1',
+        name: 'Remera',
+        sku: 'R-1',
+        brand: 'Test',
+        price: 15000,
+        images: const [],
+        lotId: 'l1',
+        createdAt: stamp,
+        updatedAt: stamp,
+        variants: const [
+          ProductVariant(
+            size: 'S',
+            color: 'Negro',
+            colorHex: '#1E1E1E',
+            stock: 3,
+          ),
+          ProductVariant(
+            size: 'M',
+            color: 'Negro',
+            colorHex: '#1E1E1E',
+            stock: 2,
+          ),
+        ],
+      ),
+    );
+    final product = store.productById('p1')!;
+    final customer = await seedTestCustomer(store);
+    final order = store.createOrder(customer);
+    expect(store.addToOrder(product, product.variants.first), isTrue);
+    expect(store.saveOrderStock(order.id), SaveStockResult.saved);
+
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+    final router = createRouter(session);
+
+    await tester.pumpWidget(
+      _app(store: store, session: session, router: router),
+    );
+    await tester.pumpAndSettle();
+
+    router.go('/lotes');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lote feria'), findsOneWidget);
+    expect(find.text('Por talle'), findsNothing);
+    expect(
+      find.text('2 sin vender · 1 reservada · 0 vendidas'),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('Lote feria'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Por talle'), findsOneWidget);
+    expect(find.text('S'), findsOneWidget);
+    expect(
+      find.text('2 sin vender · 1 reservada · 0 vendidas'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('2 sin vender · 0 reservadas · 0 vendidas'),
+      findsOneWidget,
+    );
+    expect(find.text('Sin vender'), findsOneWidget);
+    expect(find.text('Reservadas'), findsOneWidget);
+    expect(find.text('Vendidas'), findsOneWidget);
   });
 }

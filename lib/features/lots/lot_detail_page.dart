@@ -11,6 +11,7 @@ import '../../models/lot_stats.dart';
 import '../../theme/tokens.dart';
 import 'lot_actions.dart';
 import 'lot_sheets.dart';
+import 'lot_size_counts.dart';
 
 class LotDetailPage extends StatelessWidget {
   const LotDetailPage({super.key, required this.lotId});
@@ -123,6 +124,10 @@ class LotDetailPage extends StatelessWidget {
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: AppColors.slate),
                 ),
+                if (stats.sizes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  LotSizeCounts(sizes: stats.sizes),
+                ],
               ],
             ),
         ],
@@ -182,6 +187,11 @@ class _LotStats extends StatelessWidget {
           label: 'Reservadas',
           value: '${stats.reservedUnits}',
         ),
+        if (stats.sizes.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          LotSizeCounts(sizes: stats.sizes),
+          const SizedBox(height: 8),
+        ],
         _StatLine(
           icon: Icons.payments_outlined,
           label: 'Cantidad en prendas',

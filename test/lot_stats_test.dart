@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:store_app/data/app_store.dart';
 import 'package:store_app/models/lot_stats.dart';
 import 'package:store_app/models/order.dart';
+import 'package:store_app/models/product.dart';
+import 'package:store_app/models/stock_layer.dart';
 
 import 'fakes/catalog_harness.dart';
 
@@ -259,5 +261,180 @@ void main() {
     expect(stats.soldValue, 10000);
     expect(stats.garmentValue, 115000);
     expect(stats.expectedValue, 115000);
+  });
+
+  test('size counts add unsold, reserved and sold units of that lot', () {
+    final stamp = DateTime.utc(2026, 9, 11);
+    final product = Product(
+      id: 'p1',
+      name: 'Remera',
+      sku: 'R-1',
+      brand: 'Test',
+      price: 15000,
+      images: const [],
+      lotId: 'l1',
+      createdAt: stamp,
+      updatedAt: stamp,
+      variants: [
+        ProductVariant(
+          size: 'S',
+          color: 'Negro',
+          stock: 2,
+          layers: [StockLayer(lotId: 'l1', quantity: 2, receivedAt: stamp)],
+        ),
+        ProductVariant(
+          size: 'S',
+          color: 'Blanco',
+          stock: 1,
+          layers: [StockLayer(lotId: 'l1', quantity: 1, receivedAt: stamp)],
+        ),
+        ProductVariant(
+          size: 'M',
+          color: 'Negro',
+          stock: 3,
+          layers: [StockLayer(lotId: 'l1', quantity: 3, receivedAt: stamp)],
+        ),
+        ProductVariant(
+          size: 'L',
+          color: 'Negro',
+          stock: 1,
+          layers: [StockLayer(lotId: 'l1', quantity: 1, receivedAt: stamp)],
+        ),
+        ProductVariant(
+          size: 'XL',
+          color: 'Negro',
+          stock: 5,
+          layers: [StockLayer(lotId: 'l2', quantity: 5, receivedAt: stamp)],
+        ),
+      ],
+    );
+    final extra = Product(
+      id: 'p2',
+      name: 'Buzo',
+      sku: 'B-1',
+      brand: 'Test',
+      price: 20000,
+      images: const [],
+      lotId: 'l1',
+      createdAt: stamp,
+      updatedAt: stamp,
+      variants: const [
+        ProductVariant(size: 'S', color: 'Negro', stock: 1),
+      ],
+    );
+    final open = DraftOrder(
+      id: 'open',
+      orderNumber: '1',
+      customer: testCustomer(),
+      lines: [
+        OrderLine(product: product, variant: product.variants[2], quantity: 2),
+        OrderLine(product: product, variant: product.variants[3], quantity: 1),
+      ],
+      stockReservations: [
+        StockReservation(
+          productId: 'p1',
+          size: 'M',
+          color: 'Negro',
+          quantity: 2,
+          allocations: [
+            LotAllocation(lotId: 'l1', quantity: 2, receivedAt: stamp),
+          ],
+        ),
+        StockReservation(
+          productId: 'p1',
+          size: 'L',
+          color: 'Negro',
+          quantity: 1,
+          allocations: [
+            LotAllocation(lotId: 'l2', quantity: 1, receivedAt: stamp),
+          ],
+        ),
+      ],
+    );
+    final soldS = product.variants[0];
+    final soldM = product.variants[2];
+    final soldL = product.variants[3];
+    final soldXxl = const ProductVariant(size: 'XXL', color: 'Negro', stock: 0);
+    final closed = DraftOrder(
+      id: 'closed',
+      orderNumber: '2',
+      customer: testCustomer(),
+      status: OrderStatus.cerrado,
+      closedAt: stamp,
+      lines: [
+        OrderLine(product: product, variant: soldS, quantity: 1),
+        OrderLine(product: product, variant: soldM, quantity: 4),
+        OrderLine(
+          product: product.copyWith(lotId: 'l1'),
+          variant: soldL,
+          quantity: 2,
+        ),
+        OrderLine(product: product, variant: soldXxl, quantity: 2),
+      ],
+      stockReservations: [
+        StockReservation(
+          productId: 'p1',
+          size: 'S',
+          color: 'Negro',
+          quantity: 1,
+          allocations: [
+            LotAllocation(lotId: 'l1', quantity: 1, receivedAt: stamp),
+          ],
+        ),
+        StockReservation(
+          productId: 'p1',
+          size: 'M',
+          color: 'Negro',
+          quantity: 4,
+          allocations: [
+            LotAllocation(lotId: 'l1', quantity: 1, receivedAt: stamp),
+            LotAllocation(lotId: 'l2', quantity: 3, receivedAt: stamp),
+          ],
+        ),
+      ],
+    );
+
+    final stats = computeLotStats(
+      lot: testLot(id: 'l1', cost: 40000, quantity: 20, unitCost: 2000),
+      products: [product, extra],
+      openOrders: [open],
+      closedOrders: [closed],
+    );
+
+    expect(stats.sizes.map((size) => size.size), ['S', 'M', 'L', 'XXL']);
+    expect(stats.sizes[0].available, 4);
+    expect(stats.sizes[0].reserved, 0);
+    expect(stats.sizes[0].sold, 1);
+    expect(stats.sizes[0].total, 5);
+    expect(stats.sizes[1].available, 3);
+    expect(stats.sizes[1].reserved, 2);
+    expect(stats.sizes[1].sold, 1);
+    expect(stats.sizes[2].available, 1);
+    expect(stats.sizes[2].reserved, 0);
+    expect(stats.sizes[2].sold, 2);
+    expect(stats.sizes[3].available, 0);
+    expect(stats.sizes[3].reserved, 0);
+    expect(stats.sizes[3].sold, 2);
+    expect(
+      stats.sizes.fold<int>(0, (sum, size) => sum + size.total),
+      stats.garmentUnits,
+    );
+
+    final other = computeLotStats(
+      lot: testLot(id: 'l2', cost: 10000, quantity: 9, unitCost: 1000),
+      products: [product, extra],
+      openOrders: [open],
+      closedOrders: [closed],
+    );
+    expect(other.sizes.map((size) => size.size), ['M', 'L', 'XL']);
+    expect(other.sizes[0].sold, 3);
+    expect(other.sizes[0].available, 0);
+    expect(other.sizes[0].reserved, 0);
+    expect(other.sizes[1].reserved, 1);
+    expect(other.sizes[1].available, 0);
+    expect(other.sizes[1].sold, 0);
+    expect(other.sizes[2].available, 5);
+    expect(other.sizes[2].sold, 0);
+    expect(other.sizes[2].reserved, 0);
   });
 }
