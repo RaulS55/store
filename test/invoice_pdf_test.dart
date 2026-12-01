@@ -74,6 +74,8 @@ void main() {
       'Remeras · Talle M · Negro',
     );
     expect(InvoiceDocument.phone(customer), '+54 9 11 4555-0101');
+    expect(InvoiceDocument.phone(testCustomer(phone: null)), isNull);
+    expect(InvoiceDocument.phone(testCustomer(phone: '  ')), isNull);
     expect(InvoiceDocument.cuit(customer), '27-21543678-3');
     expect(InvoiceDocument.condition(customer), 'Responsable Inscripto');
     expect(InvoiceDocument.cuit(testCustomer(cuit: null)), isNull);
@@ -99,6 +101,8 @@ void main() {
     expect(text, contains('MODA'));
     expect(text, contains('STOCK'));
     expect(text, contains('PED-1042'));
+    expect(text, contains('WhatsApp'));
+    expect(text, contains('4555'));
     expect(text, isNot(contains('Cliente')));
     expect(text, isNot(contains('Mónica')));
     expect(text, isNot(contains('Fernández')));
@@ -146,6 +150,35 @@ void main() {
     expect(text, isNot(contains('Condición')));
     expect(text, isNot(contains('Subtotal')));
     expect(text, isNot(contains('IVA')));
+  });
+
+  test('invoice pdf hides WhatsApp when the customer has no phone', () async {
+    final bytes = await buildInvoicePdf(
+      DraftOrder(
+        id: 'o3',
+        orderNumber: 'PED-89',
+        customer: testCustomer(
+          createdAt: stamp,
+          updatedAt: stamp,
+          phone: null,
+        ),
+        status: OrderStatus.cerrado,
+        createdAt: stamp,
+        updatedAt: stamp,
+        closedAt: stamp,
+        lines: [
+          OrderLine(
+            product: product,
+            variant: product.variants.first,
+            quantity: 1,
+          ),
+        ],
+      ),
+    );
+    final text = _pdfText(bytes);
+    expect(text, contains('PED-89'));
+    expect(text, isNot(contains('WhatsApp')));
+    expect(text, isNot(contains('4555')));
   });
 
   test('invoice pdf hides the product code when disabled', () async {

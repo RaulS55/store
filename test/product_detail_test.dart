@@ -91,6 +91,39 @@ void main() {
     expect(find.text('16 en stock'), findsOneWidget);
   });
 
+  testWidgets('detail shows one size when garment and equivalent match', (
+    tester,
+  ) async {
+    _setPhoneView(tester);
+    final store = AppStore();
+    await store.upsertProduct(
+      testProduct().copyWith(
+        variants: const [
+          ProductVariant(
+            size: 'M',
+            color: 'Negro',
+            colorHex: '#1E1E1E',
+            stock: 4,
+          ),
+          ProductVariant(
+            size: 'L',
+            color: 'Negro',
+            colorHex: '#1E1E1E',
+            stock: 2,
+          ),
+        ],
+        equivalentSizes: const {'M': 'M', 'L': 'L'},
+      ),
+    );
+    await tester.pumpWidget(_app(store));
+    await tester.pump();
+
+    expect(find.text('TALLE'), findsOneWidget);
+    expect(find.text('M / L'), findsOneWidget);
+    expect(find.text('TALLE EN PRENDA'), findsNothing);
+    expect(find.text('TALLE EQUIVALENTE'), findsNothing);
+  });
+
   testWidgets('detail shows how many units remain of each size and color', (
     tester,
   ) async {
@@ -388,7 +421,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(router.state.uri.path, '/producto/p-test');
-    expect(find.text('Detalle de producto'), findsOneWidget);
+    expect(find.text('Detalle'), findsOneWidget);
     expect(find.text('Remera test'), findsOneWidget);
   });
 
@@ -531,7 +564,7 @@ void main() {
 
     expect(router.state.uri.path, '/pedido');
     expect(find.text('Pedidos'), findsWidgets);
-    expect(find.text('Detalle de producto'), findsNothing);
+    expect(find.text('Detalle'), findsNothing);
   });
 
   testWidgets('holders sheet lists who took each color and size', (

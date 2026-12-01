@@ -85,12 +85,12 @@ void main() {
 
     await tester.tap(find.text(target));
     await tester.pumpAndSettle();
-    expect(find.text('Detalle de producto'), findsOneWidget);
+    expect(find.text('Detalle'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
 
-    expect(find.text('Detalle de producto'), findsNothing);
+    expect(find.text('Detalle'), findsNothing);
     expect(_stockOffset(tester), closeTo(offset, 1));
     expect(find.text(target), findsOneWidget);
   });
@@ -132,7 +132,7 @@ void main() {
 
     await tester.tap(find.textContaining('Prenda').hitTestable().first);
     await tester.pumpAndSettle();
-    expect(find.text('Detalle de producto'), findsOneWidget);
+    expect(find.text('Detalle'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('stock-page-indicator')).hitTestable(),
       findsNothing,

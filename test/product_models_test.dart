@@ -292,6 +292,7 @@ void main() {
     expect(product.equivalentSizeFor('M'), 'M');
     expect(product.equivalentSizeFor('L'), 'L');
     expect(product.equivalentSizeLabel, 'M / L');
+    expect(product.equivalentMatchesGarmentSize, isTrue);
     expect(product.toMap()['equivalentSizes'], isEmpty);
   });
 
@@ -317,6 +318,7 @@ void main() {
     expect(product.equivalentSizeFor('M'), '38');
     expect(product.equivalentSizeFor('L'), 'L');
     expect(product.equivalentSizeLabel, '38 / L');
+    expect(product.equivalentMatchesGarmentSize, isFalse);
     expect(product.toMap()['equivalentSizes'], {'M': '38'});
   });
 

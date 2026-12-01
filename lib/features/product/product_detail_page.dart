@@ -11,6 +11,7 @@ import '../../widgets/offer_price.dart';
 import '../../widgets/app_snack_bar.dart';
 import '../../widgets/product_image.dart';
 import '../../widgets/product_image_pager.dart';
+import '../../widgets/product_phone_gallery.dart';
 import '../../widgets/qty_stepper.dart';
 import '../../widgets/stock_dot.dart';
 import '../../widgets/variant_picker.dart';
@@ -133,13 +134,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   ),
                   Expanded(
                     child: Text(
-                      wide ? 'Moda Stock' : 'Detalle de producto',
-                      textAlign: TextAlign.center,
+                      'Detalle',
+                      textAlign: TextAlign.start,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: wide ? AppColors.terracotta : null,
                       ),
                     ),
                   ),
@@ -196,63 +196,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       lotSection: lotSection,
                     )
                   else ...[
-                    ProductImagePager(
+                    ProductPhoneGallery(
                       images: images,
                       index: _index,
                       onIndex: (i) => setState(() => _index = i),
-                      aspectRatio: 1.15,
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (var i = 0; i < images.length; i++)
-                          Container(
-                            width: 7,
-                            height: 7,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: i == _index
-                                  ? AppColors.terracotta
-                                  : AppColors.mutedText.withValues(alpha: 0.4),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 72,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: images.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, i) {
-                          final selected = i == _index;
-                          return InkWell(
-                            key: ValueKey('product-gallery-thumb-$i'),
-                            onTap: () => setState(() => _index = i),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              width: 72,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: selected
-                                      ? AppColors.terracotta
-                                      : AppColors.lightBorder,
-                                  width: selected ? 2 : 1,
-                                ),
-                              ),
-                              child: ProductImage(
-                                path: images[i],
-                                fit: BoxFit.contain,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                      thumbRailForSingle: true,
                     ),
                     const SizedBox(height: 16),
                     Row(
@@ -300,18 +248,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     if (product.brand.trim().isNotEmpty)
                       _Attr('Marca', product.brand, Icons.storefront_outlined),
                     ?lotSection,
-                    if (product.sizes.isNotEmpty) ...[
-                      _Attr(
-                        'Talle en prenda',
-                        product.sizeLabel,
-                        Icons.straighten,
-                      ),
-                      _Attr(
-                        'Talle equivalente',
-                        product.equivalentSizeLabel,
-                        Icons.swap_horiz,
-                      ),
-                    ],
+                    if (product.sizes.isNotEmpty) ..._productSizeAttrs(product),
                     const SizedBox(height: 12),
                     VariantPicker(
                       product: product,
@@ -542,12 +479,7 @@ class _WideDetail extends StatelessWidget {
               ],
               const SizedBox(height: 16),
               if (product.sizes.isNotEmpty) ...[
-                _Attr('Talle en prenda', product.sizeLabel, Icons.straighten),
-                _Attr(
-                  'Talle equivalente',
-                  product.equivalentSizeLabel,
-                  Icons.swap_horiz,
-                ),
+                ..._productSizeAttrs(product),
                 const SizedBox(height: 12),
               ],
               VariantPicker(
@@ -640,6 +572,16 @@ class _TotalStock extends StatelessWidget {
       ],
     );
   }
+}
+
+List<Widget> _productSizeAttrs(Product product) {
+  if (product.equivalentMatchesGarmentSize) {
+    return [_Attr('Talle', product.sizeLabel, Icons.straighten)];
+  }
+  return [
+    _Attr('Talle en prenda', product.sizeLabel, Icons.straighten),
+    _Attr('Talle equivalente', product.equivalentSizeLabel, Icons.swap_horiz),
+  ];
 }
 
 class _Attr extends StatelessWidget {

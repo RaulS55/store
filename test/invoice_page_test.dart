@@ -228,6 +228,34 @@ void main() {
     expect(find.text('Subtotal'), findsNothing);
   });
 
+  testWidgets('invoice hides WhatsApp when the customer has no phone', (
+    tester,
+  ) async {
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertProduct(testProduct());
+    final product = store.productById('p-test')!;
+    final customer = await seedTestCustomer(
+      store,
+      customer: testCustomer(phone: null),
+    );
+    final order = store.createOrder(customer);
+    store.addToOrder(product, product.variants.first);
+    expect(store.closeOrder(order.id), isTrue);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: store,
+        child: MaterialApp(home: InvoicePage(orderId: order.id)),
+      ),
+    );
+
+    expect(find.text('Total a facturar'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('+54 9 11 4555-0101'), findsNothing);
+    expect(find.text('—'), findsNothing);
+  });
+
   testWidgets('download invoice uses the current factura layout', (
     tester,
   ) async {

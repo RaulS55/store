@@ -140,13 +140,6 @@ class VariantPicker extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Podés mezclar colores y talles. El número de cada talle es lo que queda.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: AppColors.mutedText,
-          ),
-        ),
         const SizedBox(height: 12),
         for (final color in _colorsBySwatch(product)) ...[
           _ColorGroup(

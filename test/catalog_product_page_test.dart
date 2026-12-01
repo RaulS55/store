@@ -283,4 +283,70 @@ void main() {
 
     expect(shared, 'https://app.modastore.org/catalogo/co1/producto/p-test');
   });
+
+  testWidgets('client catalog shows one size when equivalents match', (
+    tester,
+  ) async {
+    _setPhoneView(tester);
+    final bindings = await _bindingsWithGallery();
+    addTearDown(bindings.dispose);
+    await tester.pumpWidget(_app(bindings));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Talle'), findsOneWidget);
+    expect(find.text('M'), findsWidgets);
+    expect(find.text('Talle en prenda'), findsNothing);
+    expect(find.text('Talle equivalente'), findsNothing);
+  });
+
+  testWidgets('client catalog keeps both sizes when an equivalent differs', (
+    tester,
+  ) async {
+    _setPhoneView(tester);
+    final companies = FakeCompanyAccess()
+      ..companies['co1'] = Company(
+        id: 'co1',
+        name: 'Moda Stock',
+        ownerId: 'u1',
+        createdAt: DateTime.utc(2026, 9, 11),
+      );
+    final products = FakeProductAccess();
+    await products.saveProduct(
+      'co1',
+      testProduct().copyWith(
+        variants: const [
+          ProductVariant(
+            size: 'M',
+            color: 'Negro',
+            colorHex: '#1E1E1E',
+            stock: 4,
+          ),
+          ProductVariant(
+            size: 'L',
+            color: 'Negro',
+            colorHex: '#1E1E1E',
+            stock: 2,
+          ),
+        ],
+        equivalentSizes: const {'M': '38', 'L': '42'},
+      ),
+    );
+    final bindings = CatalogBindings(
+      companies: companies,
+      products: products,
+      customers: FakeCustomerAccess(),
+      orders: FakeOrderAccess(),
+      requests: FakeCatalogRequestAccess(),
+    );
+    addTearDown(bindings.dispose);
+    await bindings.storeFor('co1').ready;
+    await tester.pumpWidget(_app(bindings));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Talle en prenda'), findsOneWidget);
+    expect(find.text('Talle equivalente'), findsOneWidget);
+    expect(find.text('M / L'), findsOneWidget);
+    expect(find.text('38 / 42'), findsOneWidget);
+    expect(find.text('Talle'), findsNothing);
+  });
 }

@@ -46,7 +46,8 @@ Future<Uint8List> buildInvoicePdf(
           pw.Center(child: _invoiceSubtitle()),
           pw.SizedBox(height: 20),
           _kv('Pedido #', order.orderNumber),
-          _kv('WhatsApp', InvoiceDocument.phone(customer)),
+          if (InvoiceDocument.phone(customer) case final phone?)
+            _kv('WhatsApp', phone),
           _kv('Fecha', InvoiceDocument.issuedAtLabel(order)),
           if (InvoiceDocument.cuit(customer) case final cuit?)
             _kv('CUIT', cuit),

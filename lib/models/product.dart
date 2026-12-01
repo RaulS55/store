@@ -881,6 +881,15 @@ class Product {
 
   String get equivalentSizeLabel => displayedEquivalentSizes.join(' / ');
 
+  /// Cada talle de la prenda coincide con su equivalente, así que el detalle
+  /// puede mostrar un solo valor.
+  bool get equivalentMatchesGarmentSize {
+    for (final size in sizes) {
+      if (equivalentSizeFor(size) != size) return false;
+    }
+    return true;
+  }
+
   String get colorLabel => colors.map((c) => c.name).join(' / ');
 
   SwatchColor get color => colors.isEmpty

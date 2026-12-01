@@ -154,11 +154,8 @@ class InvoicePage extends StatelessWidget {
                           ),
                           const SizedBox(height: 16),
                           _kv(context, 'Pedido #', order.orderNumber),
-                          _kv(
-                            context,
-                            'WhatsApp',
-                            InvoiceDocument.phone(customer),
-                          ),
+                          if (InvoiceDocument.phone(customer) case final phone?)
+                            _kv(context, 'WhatsApp', phone),
                           _kv(
                             context,
                             'Fecha',

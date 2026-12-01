@@ -80,12 +80,6 @@ void main() {
       ),
     );
     expect(
-      find.text(
-        'Podés mezclar colores y talles. El número de cada talle es lo que queda.',
-      ),
-      findsOneWidget,
-    );
-    expect(
       find.descendant(of: _sizeChip('Negro', 'L'), matching: find.text('4u')),
       findsOneWidget,
     );
