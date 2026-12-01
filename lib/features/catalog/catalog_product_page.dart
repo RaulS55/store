@@ -8,7 +8,9 @@ import '../../models/product.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/offer_price.dart';
 import '../../widgets/app_snack_bar.dart';
+import '../../widgets/product_equivalent_sizes.dart';
 import '../../widgets/product_image.dart';
+import '../../widgets/product_meta_chips.dart';
 import '../../widgets/product_phone_gallery.dart';
 import '../../widgets/qty_stepper.dart';
 import '../../widgets/stock_dot.dart';
@@ -204,37 +206,40 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    _skuLabel(product, selection),
-                    key: const ValueKey('catalog-product-sku'),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.mutedText,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  OfferPrice(
-                    product: product,
-                    saleStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: AppColors.terracotta,
-                      fontWeight: product.onSale
-                          ? FontWeight.w800
-                          : FontWeight.w700,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      OfferPrice(
+                        product: product,
+                        saleStyle: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(
+                              color: AppColors.terracotta,
+                              fontWeight: product.onSale
+                                  ? FontWeight.w800
+                                  : FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _skuLabel(product, selection),
+                          key: const ValueKey('catalog-product-sku'),
+                          textAlign: TextAlign.end,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: AppColors.mutedText),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
-                  if (product.categoryLabel.isNotEmpty)
-                    _Attr('Categoría', product.categoryLabel),
-                  if (product.audienceLabel.isNotEmpty)
-                    _Attr('Público', product.audienceLabel),
-                  if (product.brand.trim().isNotEmpty)
-                    _Attr('Marca', product.brand),
+                  ProductMetaChips(product: product),
                   if (product.sizes.isNotEmpty) ...[
                     if (product.equivalentMatchesGarmentSize)
                       _Attr('Talle', product.sizeLabel)
-                    else ...[
-                      _Attr('Talle en prenda', product.sizeLabel),
-                      _Attr('Talle equivalente', product.equivalentSizeLabel),
-                    ],
+                    else
+                      ProductEquivalentSizes(product: product),
                   ],
                   const SizedBox(height: 12),
                   VariantPicker(

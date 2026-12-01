@@ -87,6 +87,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('SKU: TST-0001-M-NEGRO'), findsOneWidget);
+    final skuBox = tester.getRect(
+      find.byKey(const ValueKey('catalog-product-sku')),
+    );
+    final priceBox = tester.getRect(find.text(r'$10.000'));
+    expect(skuBox.left, greaterThan(priceBox.right));
+    expect(skuBox.center.dy, closeTo(priceBox.center.dy, 8));
     expect(_pagerController(tester).page, 0);
     expect(
       find.byKey(ValueKey('product-pager-image-0-${_images[0]}')),
@@ -343,10 +349,14 @@ void main() {
     await tester.pumpWidget(_app(bindings));
     await tester.pumpAndSettle();
 
-    expect(find.text('Talle en prenda'), findsOneWidget);
-    expect(find.text('Talle equivalente'), findsOneWidget);
-    expect(find.text('M / L'), findsOneWidget);
-    expect(find.text('38 / 42'), findsOneWidget);
+    expect(find.text('En prenda'), findsOneWidget);
+    expect(find.text('Equivalente'), findsOneWidget);
+    expect(find.text('Talle en prenda'), findsNothing);
+    expect(find.text('Talle equivalente'), findsNothing);
     expect(find.text('Talle'), findsNothing);
+    final garment = tester.getRect(find.text('M'));
+    final equivalent = tester.getRect(find.text('38'));
+    expect(equivalent.top, greaterThan(garment.top));
+    expect(equivalent.center.dx, closeTo(garment.center.dx, 1));
   });
 }

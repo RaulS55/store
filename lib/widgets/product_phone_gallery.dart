@@ -50,15 +50,19 @@ class ProductPhoneGallery extends StatelessWidget {
           children: [
             SizedBox(
               width: pagerWidth,
-              child: Column(
+              height: pagerHeight,
+              child: Stack(
                 children: [
-                  SizedBox(
-                    width: pagerWidth,
-                    height: pagerHeight,
-                    child: pager,
-                  ),
-                  const SizedBox(height: 10),
-                  _GalleryDots(count: images.length, index: index),
+                  pager,
+                  if (images.length > 1)
+                    Positioned(
+                      left: 12,
+                      right: 44,
+                      bottom: 10,
+                      child: IgnorePointer(
+                        child: _GalleryDots(count: images.length, index: index),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -99,22 +103,33 @@ class _GalleryDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (var i = 0; i < count; i++)
-          Container(
-            width: 7,
-            height: 7,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: i == index
-                  ? AppColors.terracotta
-                  : AppColors.mutedText.withValues(alpha: 0.4),
-            ),
+    return Center(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < count; i++)
+                Container(
+                  width: 7,
+                  height: 7,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i == index
+                        ? AppColors.terracotta
+                        : Colors.white.withValues(alpha: 0.55),
+                  ),
+                ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }

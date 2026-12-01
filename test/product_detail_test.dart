@@ -84,10 +84,14 @@ void main() {
     await tester.pumpWidget(_app(store));
     await tester.pump();
 
-    expect(find.text('TALLE EN PRENDA'), findsOneWidget);
-    expect(find.text('TALLE EQUIVALENTE'), findsOneWidget);
-    expect(find.text('XXS / M / L'), findsOneWidget);
-    expect(find.text('34 / 38 / 42'), findsOneWidget);
+    expect(find.text('En prenda'), findsOneWidget);
+    expect(find.text('Equivalente'), findsOneWidget);
+    expect(find.text('TALLE EN PRENDA'), findsNothing);
+    expect(find.text('TALLE EQUIVALENTE'), findsNothing);
+    final garment = tester.getRect(find.text('M'));
+    final equivalent = tester.getRect(find.text('38'));
+    expect(equivalent.top, greaterThan(garment.top));
+    expect(equivalent.center.dx, closeTo(garment.center.dx, 1));
     expect(find.text('16 en stock'), findsOneWidget);
   });
 
@@ -122,6 +126,27 @@ void main() {
     expect(find.text('M / L'), findsOneWidget);
     expect(find.text('TALLE EN PRENDA'), findsNothing);
     expect(find.text('TALLE EQUIVALENTE'), findsNothing);
+  });
+
+  testWidgets('category audience and brand share one row', (tester) async {
+    _setPhoneView(tester);
+    final store = AppStore();
+    await store.upsertProduct(
+      testProduct().copyWith(audience: ApparelAudience.mujer),
+    );
+    await tester.pumpWidget(_app(store));
+    await tester.pump();
+
+    expect(find.text('CATEGORÍA'), findsNothing);
+    expect(find.text('PÚBLICO'), findsNothing);
+    expect(find.text('MARCA'), findsNothing);
+    final category = tester.getTopLeft(find.text('Remeras'));
+    final audience = tester.getTopLeft(find.text('Mujer'));
+    final brand = tester.getTopLeft(find.text('Test'));
+    expect(audience.dy, closeTo(category.dy, 1));
+    expect(brand.dy, closeTo(category.dy, 1));
+    expect(category.dx, lessThan(audience.dx));
+    expect(audience.dx, lessThan(brand.dx));
   });
 
   testWidgets('detail shows how many units remain of each size and color', (
