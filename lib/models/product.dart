@@ -655,6 +655,26 @@ class LotHolding {
   final DateTime receivedAt;
 }
 
+Set<String> _onHandLotIds(Product product) {
+  final ids = <String>{};
+  for (final variant in product.variants) {
+    for (final layer in product.layersOf(variant)) {
+      final id = layer.lotId.trim();
+      if (id.isNotEmpty && layer.quantity > 0) ids.add(id);
+    }
+  }
+  return ids;
+}
+
+bool _stockUnchanged(Product previous, List<ProductVariant> nextVariants) {
+  if (previous.variants.length != nextVariants.length) return false;
+  for (final next in nextVariants) {
+    final prior = previous.variantFor(next.size, next.color);
+    if (prior == null || prior.stock != next.stock) return false;
+  }
+  return true;
+}
+
 class Product {
   const Product({
     required this.id,
@@ -759,7 +779,13 @@ class Product {
     return holdings;
   }
 
-  static ({List<ProductVariant> variants, String lotId, bool needsLot})
+  static ({
+    List<ProductVariant> variants,
+    String lotId,
+    bool needsLot,
+    bool lotChangeBlocked,
+    String? movedFromLotId,
+  })
   assignLots({
     required Product? previous,
     required List<ProductVariant> variants,
@@ -768,10 +794,35 @@ class Product {
     required bool isEditing,
     required DateTime receivedAt,
   }) {
+    final chosen = canAssignLot ? (addedLotId?.trim() ?? '') : '';
+    final currentLot = previous?.lotId.trim() ?? '';
+    final onHandLots = previous == null
+        ? const <String>{}
+        : _onHandLotIds(previous);
+    final stockSame = previous != null && _stockUnchanged(previous, variants);
+    final wantsOtherLot =
+        isEditing && chosen.isNotEmpty && chosen != currentLot;
+    if (wantsOtherLot && stockSame && onHandLots.length > 1) {
+      return (
+        variants: variants,
+        lotId: currentLot,
+        needsLot: false,
+        lotChangeBlocked: true,
+        movedFromLotId: null,
+      );
+    }
+    final reassign = wantsOtherLot && stockSame && onHandLots.length <= 1;
     final planned = <ProductVariant>[];
     var needsLot = false;
     for (final next in variants) {
       final prior = previous?.variantFor(next.size, next.color);
+      if (reassign && previous != null && prior != null) {
+        final layers = StockLayers.reassign(previous.layersOf(prior), chosen);
+        planned.add(
+          next.copyWith(stock: StockLayers.quantityOf(layers), layers: layers),
+        );
+        continue;
+      }
       final plan = planVariantStock(
         previousLayers: prior == null || previous == null
             ? const []
@@ -803,10 +854,20 @@ class Product {
         ? StockLayers.oldestLotId([
             for (final variant in planned) ...variant.layers,
           ])
-        : (previous?.lotId.trim().isNotEmpty ?? false)
-        ? previous!.lotId.trim()
-        : (addedLotId?.trim() ?? '');
-    return (variants: planned, lotId: lotId, needsLot: needsLot);
+        : chosen.isNotEmpty
+        ? chosen
+        : (previous?.lotId.trim() ?? '');
+    final fromLot = onHandLots.length == 1 ? onHandLots.single : currentLot;
+    final movedFromLotId = reassign && fromLot.isNotEmpty && fromLot != chosen
+        ? fromLot
+        : null;
+    return (
+      variants: planned,
+      lotId: lotId,
+      needsLot: needsLot,
+      lotChangeBlocked: false,
+      movedFromLotId: movedFromLotId,
+    );
   }
 
   /// Offer price counts only when it is a real discount on [price].

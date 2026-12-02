@@ -199,6 +199,7 @@ typedef InvoiceSharer =
     Future<bool> Function(
       DraftOrder order, {
       bool? includeProductCode,
+      bool? includeCustomerName,
       String? businessName,
       Rect? sharePositionOrigin,
     });
@@ -231,12 +232,11 @@ class _ShareOrderButtonState extends State<ShareOrderButton> {
     setState(() => _busy = true);
     var ok = false;
     try {
-      final includeProductCode = context
-          .read<AppStore>()
-          .includeProductCodeInInvoice;
+      final store = context.read<AppStore>();
       ok = await widget.shareInvoice(
         widget.order,
-        includeProductCode: includeProductCode,
+        includeProductCode: store.includeProductCodeInInvoice,
+        includeCustomerName: store.includeCustomerNameInInvoice,
         businessName: context.read<SessionStore?>()?.company?.name,
         sharePositionOrigin: _origin(),
       );

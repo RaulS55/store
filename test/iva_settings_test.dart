@@ -349,4 +349,38 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('customer name on invoices starts off and can be enabled', (
+    tester,
+  ) async {
+    final store = AppStore();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: store,
+        child: const MaterialApp(home: Scaffold(body: SettingsPage())),
+      ),
+    );
+
+    expect(store.includeCustomerNameInInvoice, isFalse);
+    expect(
+      find.text('Desactivado. La factura no muestra el nombre.'),
+      findsOneWidget,
+    );
+
+    final nameSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Nombre del cliente en la factura',
+    );
+    await tester.ensureVisible(nameSwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(nameSwitch);
+    await tester.pumpAndSettle();
+
+    expect(store.includeCustomerNameInInvoice, isTrue);
+    expect(
+      find.text('El nombre del cliente aparece en la factura'),
+      findsOneWidget,
+    );
+  });
 }

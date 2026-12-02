@@ -10,6 +10,7 @@ import 'package:store_app/features/product/product_form_page.dart';
 import 'package:store_app/models/company.dart';
 import 'package:store_app/models/company_role.dart';
 import 'package:store_app/models/product.dart';
+import 'package:store_app/models/stock_layer.dart';
 
 import 'fakes/catalog_harness.dart';
 import 'fakes/fake_image_access.dart';
@@ -617,6 +618,152 @@ void main() {
     await tester.pump();
 
     expect(store.productById('p-own')!.lotId, 'l1');
+  });
+
+  testWidgets('owner form replaces the lot already on the garment', (
+    tester,
+  ) async {
+    _setTallView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'l1', name: 'Lote viejo'));
+    await store.upsertLot(testLot(id: 'l2', name: 'Lote nuevo'));
+    await store.upsertProduct(testProduct(id: 'p-own', lotId: 'l1', stock: 4));
+    final open = await seedTestOrder(
+      store,
+      product: store.productById('p-own')!,
+    );
+    expect(store.saveOrderStock(open.id), SaveStockResult.saved);
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(
+      _formApp(store, productId: 'p-own', session: session),
+    );
+    await tester.pump();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('product-lot')),
+      'Lote nuevo',
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('save-product')));
+    await tester.tap(find.byKey(const ValueKey('save-product')));
+    await tester.pump();
+
+    final saved = store.productById('p-own')!;
+    expect(saved.lotId, 'l2');
+    expect(saved.unitsInLot('l1'), 0);
+    expect(saved.unitsInLot('l2'), saved.stock);
+    expect(
+      store
+          .orderById(open.id)!
+          .stockReservations
+          .single
+          .allocations
+          .single
+          .lotId,
+      'l2',
+    );
+  });
+
+  testWidgets('owner form keeps the selected lot when names match', (
+    tester,
+  ) async {
+    _setTallView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'l1', name: 'Lote feria'));
+    await store.upsertLot(
+      testLot(
+        id: 'l2',
+        name: 'Lote feria',
+        createdAt: DateTime.utc(2026, 10, 2),
+      ),
+    );
+    await store.upsertProduct(testProduct(id: 'p-own', lotId: 'l1', stock: 3));
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(
+      _formApp(store, productId: 'p-own', session: session),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('product-lot')));
+    await tester.pumpAndSettle();
+    final options = find.widgetWithText(InkWell, 'Lote feria');
+    expect(options, findsNWidgets(2));
+    final index = store
+        .lotSuggestions('Lote feria')
+        .indexWhere((lot) => lot.id == 'l2');
+    await tester.tap(options.at(index));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('save-product')));
+    await tester.tap(find.byKey(const ValueKey('save-product')));
+    await tester.pump();
+
+    expect(store.productById('p-own')!.lotId, 'l2');
+  });
+
+  testWidgets('owner form explains when the garment is on several lots', (
+    tester,
+  ) async {
+    _setTallView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'l1', name: 'Lote viejo'));
+    await store.upsertLot(testLot(id: 'l2', name: 'Lote nuevo'));
+    final received = DateTime.utc(2026, 3, 1);
+    await store.upsertProduct(
+      testProduct(id: 'p-own', lotId: 'l1', stock: 5).copyWith(
+        variants: [
+          ProductVariant(
+            size: 'M',
+            color: 'Negro',
+            colorHex: '#1E1E1E',
+            stock: 5,
+            layers: [
+              StockLayer(lotId: 'l1', quantity: 2, receivedAt: received),
+              StockLayer(
+                lotId: 'l2',
+                quantity: 3,
+                receivedAt: DateTime.utc(2026, 4, 1),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(
+      _formApp(store, productId: 'p-own', session: session),
+    );
+    await tester.pump();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('product-lot')),
+      'Lote nuevo',
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('save-product')));
+    await tester.tap(find.byKey(const ValueKey('save-product')));
+    await tester.pump();
+
+    expect(
+      find.text(
+        'Esta prenda tiene unidades en más de un lote. El lote no se cambió.',
+      ),
+      findsOneWidget,
+    );
+    expect(store.productById('p-own')!.lotId, 'l1');
+    expect(store.productById('p-own')!.unitsInLot('l1'), 2);
+    expect(store.productById('p-own')!.unitsInLot('l2'), 3);
   });
 }
 

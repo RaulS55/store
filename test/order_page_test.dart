@@ -238,6 +238,7 @@ void main() {
             (
               value, {
               includeProductCode,
+              includeCustomerName,
               businessName,
               sharePositionOrigin,
             }) async {
@@ -390,6 +391,7 @@ void main() {
             (
               value, {
               includeProductCode,
+              includeCustomerName,
               businessName,
               sharePositionOrigin,
             }) async {

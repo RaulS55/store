@@ -34,6 +34,11 @@ class InvoiceDocument {
   static String issuedAtLabel(DraftOrder order) =>
       DateFormatters.invoice.format(issuedAt(order));
 
+  static String? customerName(Customer customer) {
+    final value = customer.name.trim();
+    return value.isEmpty ? null : value;
+  }
+
   static String? phone(Customer customer) {
     final value = customer.phone?.trim() ?? '';
     return value.isEmpty ? null : value;

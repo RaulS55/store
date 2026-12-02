@@ -3,6 +3,7 @@ import 'package:store_app/data/app_store.dart';
 import 'package:store_app/models/lot_stats.dart';
 import 'package:store_app/models/order.dart';
 import 'package:store_app/models/product.dart';
+import 'package:store_app/models/stock_layer.dart';
 
 import 'fakes/catalog_harness.dart';
 
@@ -324,4 +325,180 @@ void main() {
     expect(second.soldUnits, 0);
     expect(second.availableUnits, 4);
   });
+
+  test('editing without a stock change moves units onto the chosen lot', () {
+    final received = DateTime.utc(2026, 2, 2);
+    final current = _productOnLots(layers: [('l1', 4, received)]);
+    final assignment = Product.assignLots(
+      previous: current,
+      variants: current.variants,
+      addedLotId: 'l2',
+      canAssignLot: true,
+      isEditing: true,
+      receivedAt: DateTime.utc(2026, 6, 1),
+    );
+
+    expect(assignment.needsLot, isFalse);
+    expect(assignment.lotChangeBlocked, isFalse);
+    expect(assignment.movedFromLotId, 'l1');
+    expect(assignment.lotId, 'l2');
+    expect(assignment.variants.single.stock, 4);
+    final layer = assignment.variants.single.layers.single;
+    expect(layer.lotId, 'l2');
+    expect(layer.quantity, 4);
+    expect(layer.receivedAt, received);
+  });
+
+  test('a lot change is blocked when units are already on several lots', () {
+    final current = _productOnLots(
+      layers: [
+        ('l1', 2, DateTime.utc(2026, 3, 1)),
+        ('l2', 3, DateTime.utc(2026, 4, 1)),
+      ],
+    );
+    final assignment = Product.assignLots(
+      previous: current,
+      variants: current.variants,
+      addedLotId: 'l3',
+      canAssignLot: true,
+      isEditing: true,
+      receivedAt: DateTime.utc(2026, 6, 1),
+    );
+
+    expect(assignment.lotChangeBlocked, isTrue);
+    expect(assignment.movedFromLotId, isNull);
+    expect(assignment.lotId, 'l1');
+    expect(assignment.variants.single.layers.map((layer) => layer.lotId), [
+      'l1',
+      'l2',
+    ]);
+  });
+
+  test('keeping the current lot still saves a garment on several lots', () {
+    final current = _productOnLots(
+      layers: [
+        ('l1', 2, DateTime.utc(2026, 3, 1)),
+        ('l2', 3, DateTime.utc(2026, 4, 1)),
+      ],
+    );
+    final assignment = Product.assignLots(
+      previous: current,
+      variants: current.variants,
+      addedLotId: 'l1',
+      canAssignLot: true,
+      isEditing: true,
+      receivedAt: DateTime.utc(2026, 6, 1),
+    );
+
+    expect(assignment.lotChangeBlocked, isFalse);
+    expect(
+      assignment.variants.single.layers.map(
+        (layer) => (layer.lotId, layer.quantity),
+      ),
+      [('l1', 2), ('l2', 3)],
+    );
+  });
+
+  test(
+    'moving a lot retargets open reservations and leaves closed sales',
+    () async {
+      final store = AppStore();
+      addTearDown(store.dispose);
+      await store.upsertProduct(testProduct(id: 'p1', lotId: 'l1', stock: 6));
+      final live = store.productById('p1')!;
+
+      final open = store.createOrder(await seedTestCustomer(store));
+      store.addToOrder(live, live.variants.first);
+      expect(store.saveOrderStock(open.id), SaveStockResult.saved);
+
+      final draft = store.createOrder(
+        await seedTestCustomer(
+          store,
+          customer: testCustomer(id: 'c-draft', name: 'Borrador'),
+        ),
+      );
+      store.addToOrder(
+        store.productById('p1')!,
+        store.productById('p1')!.variants.first,
+      );
+
+      final closed = store.createOrder(
+        await seedTestCustomer(
+          store,
+          customer: testCustomer(id: 'c-closed', name: 'Cerrado'),
+        ),
+      );
+      store.addToOrder(
+        store.productById('p1')!,
+        store.productById('p1')!.variants.first,
+      );
+      expect(store.closeOrder(closed.id), isTrue);
+
+      final current = store.productById('p1')!;
+      final assignment = Product.assignLots(
+        previous: current,
+        variants: current.variants,
+        addedLotId: 'l2',
+        canAssignLot: true,
+        isEditing: true,
+        receivedAt: DateTime.utc(2026, 6, 1),
+      );
+      expect(assignment.lotChangeBlocked, isFalse);
+      expect(assignment.movedFromLotId, 'l1');
+      await store.upsertProduct(
+        current.copyWith(
+          variants: assignment.variants,
+          lotId: assignment.lotId,
+        ),
+      );
+      await store.replaceOpenLot(
+        productId: 'p1',
+        fromLotId: assignment.movedFromLotId!,
+        toLotId: assignment.lotId,
+      );
+
+      final saved = store.productById('p1')!;
+      expect(saved.lotId, 'l2');
+      expect(saved.unitsInLot('l1'), 0);
+      expect(saved.unitsInLot('l2'), saved.stock);
+      expect(
+        store
+            .orderById(open.id)!
+            .stockReservations
+            .single
+            .allocations
+            .single
+            .lotId,
+        'l2',
+      );
+      expect(store.orderById(draft.id)!.lines.single.product.lotId, 'l2');
+      expect(store.orderById(draft.id)!.stockReservations, isEmpty);
+      expect(store.closedOrders.single.lines.single.product.lotId, 'l1');
+    },
+  );
+}
+
+Product _productOnLots({
+  required List<(String, int, DateTime)> layers,
+  String lotId = 'l1',
+}) {
+  final stock = layers.fold<int>(0, (sum, layer) => sum + layer.$2);
+  return testProduct(id: 'p1', lotId: lotId, stock: stock).copyWith(
+    variants: [
+      ProductVariant(
+        size: 'M',
+        color: 'Negro',
+        colorHex: '#1E1E1E',
+        stock: stock,
+        layers: [
+          for (final layer in layers)
+            StockLayer(
+              lotId: layer.$1,
+              quantity: layer.$2,
+              receivedAt: layer.$3,
+            ),
+        ],
+      ),
+    ],
+  );
 }

@@ -111,6 +111,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   bool ivaEnabled = false;
   double ivaPercent = 21;
   bool includeProductCodeInInvoice = true;
+  bool includeCustomerNameInInvoice = false;
   double senaAmount = 0;
   CompanyRubro rubro = CompanyRubro.ambos;
 
@@ -778,6 +779,13 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     notifyListeners();
   }
 
+  void setIncludeCustomerNameInInvoice(bool enabled) {
+    if (includeCustomerNameInInvoice == enabled) return;
+    includeCustomerNameInInvoice = enabled;
+    _applyInvoiceSettingsToActiveOrders();
+    notifyListeners();
+  }
+
   void setSenaAmount(double amount) {
     final next = _normalizeSena(amount);
     if (senaAmount == next) return;
@@ -837,6 +845,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       order.ivaEnabled = ivaEnabled;
       order.ivaPercent = ivaPercent;
       order.includeProductCodeInInvoice = includeProductCodeInInvoice;
+      order.includeCustomerNameInInvoice = includeCustomerNameInInvoice;
       unawaited(_persistOrder(order));
     }
   }
@@ -911,6 +920,37 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     }
     notifyListeners();
     await _persist(next);
+  }
+
+  /// Points open reservations and unallocated lines of [productId] at [toLotId].
+  /// Closed orders keep the lot they were sold with.
+  Future<void> replaceOpenLot({
+    required String productId,
+    required String fromLotId,
+    required String toLotId,
+  }) async {
+    final from = fromLotId.trim();
+    final to = toLotId.trim();
+    if (productId.trim().isEmpty || from.isEmpty || to.isEmpty || from == to) {
+      return;
+    }
+    final changed = <DraftOrder>[];
+    for (final order in orders) {
+      if (!order.isActive || order.isDeleted) continue;
+      if (_retargetOrderLot(
+        order,
+        productId: productId,
+        fromLotId: from,
+        toLotId: to,
+      )) {
+        changed.add(order);
+      }
+    }
+    if (changed.isEmpty) return;
+    notifyListeners();
+    for (final order in changed) {
+      await _persistOrder(order);
+    }
   }
 
   Future<void> deleteProduct(String productId) async {
@@ -1128,6 +1168,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       ivaEnabled: ivaEnabled,
       ivaPercent: ivaPercent,
       includeProductCodeInInvoice: includeProductCodeInInvoice,
+      includeCustomerNameInInvoice: includeCustomerNameInInvoice,
     );
     orders.insert(0, order);
     activeOrderId = order.id;
@@ -1616,6 +1657,97 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     return true;
   }
 
+  bool _retargetOrderLot(
+    DraftOrder order, {
+    required String productId,
+    required String fromLotId,
+    required String toLotId,
+  }) {
+    var changed = false;
+    final holds = <StockReservation>[];
+    for (final hold in order.stockReservations) {
+      if (hold.productId != productId) {
+        holds.add(hold);
+        continue;
+      }
+      var holdChanged = false;
+      final allocations = <LotAllocation>[];
+      for (final allocation in hold.allocations) {
+        if (allocation.lotId == fromLotId) {
+          holdChanged = true;
+          allocations.add(allocation.copyWith(lotId: toLotId));
+        } else {
+          allocations.add(allocation);
+        }
+      }
+      if (holdChanged) {
+        changed = true;
+        holds.add(
+          hold.copyWith(allocations: StockLayers.mergeAllocations(allocations)),
+        );
+      } else {
+        holds.add(hold);
+      }
+    }
+    if (changed) order.stockReservations = holds;
+
+    for (var i = 0; i < order.lines.length; i++) {
+      final line = order.lines[i];
+      if (line.product.id != productId) continue;
+      if (_holdCoversLine(holds, line)) continue;
+      if (!_lineUsesLot(line, fromLotId)) continue;
+      order.lines[i] = line.copyWith(
+        product: _retargetProductLot(line.product, fromLotId, toLotId),
+      );
+      changed = true;
+    }
+    return changed;
+  }
+
+  bool _holdCoversLine(List<StockReservation> holds, OrderLine line) {
+    for (final hold in holds) {
+      if (hold.key != line.lineKey) continue;
+      return hold.allocations.any((allocation) => allocation.quantity > 0);
+    }
+    return false;
+  }
+
+  bool _lineUsesLot(OrderLine line, String lotId) {
+    if (line.product.lotId.trim() == lotId) return true;
+    for (final variant in line.product.variants) {
+      for (final layer in variant.layers) {
+        if (layer.quantity > 0 && layer.lotId == lotId) return true;
+      }
+    }
+    return false;
+  }
+
+  Product _retargetProductLot(
+    Product product,
+    String fromLotId,
+    String toLotId,
+  ) {
+    final variants = [
+      for (final variant in product.variants)
+        if (variant.layers.isEmpty)
+          variant
+        else
+          variant.copyWith(
+            layers: [
+              for (final layer in variant.layers)
+                if (layer.lotId == fromLotId)
+                  layer.copyWith(lotId: toLotId)
+                else
+                  layer,
+            ],
+          ),
+    ];
+    return product.copyWith(
+      variants: variants,
+      lotId: product.lotId.trim() == fromLotId ? toLotId : product.lotId,
+    );
+  }
+
   List<LotAllocation> _knownAllocations(
     StockReservation hold,
     Product product,
@@ -1912,6 +2044,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       createdAt: now,
       updatedAt: now,
       ivaEnabled: false,
+      includeCustomerNameInInvoice: includeCustomerNameInInvoice,
       source: RecordSource.catalog,
     );
     orders.insert(0, order);
@@ -1970,6 +2103,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       ivaEnabled: existing.ivaEnabled,
       ivaPercent: existing.ivaPercent,
       includeProductCodeInInvoice: existing.includeProductCodeInInvoice,
+      includeCustomerNameInInvoice: existing.includeCustomerNameInInvoice,
       sena: existing.sena,
       payments: existing.payments,
       source: existing.source,

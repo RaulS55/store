@@ -114,6 +114,25 @@ void main() {
     },
   );
 
+  test('customer name is omitted from invoices unless enabled', () async {
+    final store = AppStore();
+    final order = await seedTestOrder(store);
+    expect(store.includeCustomerNameInInvoice, isFalse);
+    expect(order.includeCustomerNameInInvoice, isFalse);
+
+    store.setIncludeCustomerNameInInvoice(true);
+    expect(order.includeCustomerNameInInvoice, isTrue);
+
+    final closedId = order.id;
+    expect(store.closeOrder(closedId), isTrue);
+    store.setIncludeCustomerNameInInvoice(false);
+    final closed = store.orderById(closedId)!;
+    expect(closed.includeCustomerNameInInvoice, isTrue);
+
+    final created = store.createOrder(store.customers.first);
+    expect(created.includeCustomerNameInInvoice, isFalse);
+  });
+
   test(
     'WhatsApp without a saved number shares text for the contact picker',
     () async {

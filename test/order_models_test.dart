@@ -62,6 +62,8 @@ void main() {
     expect(order.stockReservations, isEmpty);
     expect(order.stockNeedsSave, isTrue);
     expect(order.includeProductCodeInInvoice, isTrue);
+    expect(order.includeCustomerNameInInvoice, isFalse);
+    expect(order.toMap()['includeCustomerNameInInvoice'], isFalse);
     expect(order.sena, isNull);
     expect(order.hasSena, isFalse);
     expect(order.payments, isEmpty);

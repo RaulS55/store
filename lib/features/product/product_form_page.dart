@@ -44,6 +44,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
   String _brandQuery = '';
   ApparelAudience? _audience;
   String _lotQuery = '';
+  String? _lotId;
   final List<_ProductImageDraft> _images = [];
   String? _error;
   late final String _productId;
@@ -71,7 +72,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
     _categoryQuery = existing?.categoryLabel ?? '';
     _brandQuery = existing?.brand ?? '';
     _audience = existing?.audience;
-    _lotQuery = store.lotById(existing?.lotId ?? '')?.displayName ?? '';
+    final existingLot = store.lotById(existing?.lotId ?? '');
+    _lotQuery = existingLot?.displayName ?? '';
+    _lotId = existingLot?.id;
     _draft = VariantDraft(
       sizes: existing?.sizes,
       colors: existing?.colors,
@@ -175,11 +178,18 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final assignment = Product.assignLots(
       previous: existing,
       variants: List.of(_draft.variants),
-      addedLotId: canAssignLot ? store.resolveLot(_lotQuery)?.id : null,
+      addedLotId: canAssignLot ? _chosenLotId(store) : null,
       canAssignLot: canAssignLot,
       isEditing: isEditing,
       receivedAt: now,
     );
+    if (assignment.lotChangeBlocked) {
+      setState(
+        () => _error =
+            'Esta prenda tiene unidades en más de un lote. El lote no se cambió.',
+      );
+      return;
+    }
     if (assignment.needsLot) {
       setState(() => _error = 'Elegí el lote de las unidades nuevas');
       return;
@@ -217,6 +227,14 @@ class _ProductFormPageState extends State<ProductFormPage> {
         lotId: assignment.lotId,
       );
       await store.upsertProduct(product);
+      final fromLot = assignment.movedFromLotId;
+      if (fromLot != null && fromLot != product.lotId) {
+        await store.replaceOpenLot(
+          productId: product.id,
+          fromLotId: fromLot,
+          toLotId: product.lotId,
+        );
+      }
       if (!mounted) return;
       AppSnackBar.show(
         context,
@@ -535,7 +553,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
         ),
       if (context.watch<SessionStore?>()?.canManageLots ?? false) ...[
         _LabeledField(
-          label: isEditing ? 'Lote de las unidades nuevas' : 'Lote',
+          label: 'Lote',
           child: Autocomplete<Lot>(
             initialValue: TextEditingValue(text: _lotQuery),
             displayStringForOption: (lot) => lot.displayName,
@@ -544,31 +562,31 @@ class _ProductFormPageState extends State<ProductFormPage> {
             },
             onSelected: (lot) {
               _lotQuery = lot.displayName;
+              _lotId = lot.id;
             },
-            fieldViewBuilder:
-                (context, controller, focusNode, onFieldSubmitted) {
-                  return TextFormField(
-                    key: const ValueKey('product-lot'),
-                    controller: controller,
-                    focusNode: focusNode,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      hintText: isEditing
-                          ? 'Opcional. Si no elegís, usan el lote más reciente'
-                          : 'Opcional. Ej. Lote feria',
-                    ),
-                    onChanged: (value) => _lotQuery = value,
-                    onFieldSubmitted: (_) => onFieldSubmitted(),
-                    validator: _lotValidator,
-                  );
-                },
+            fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+              return TextFormField(
+                key: const ValueKey('product-lot'),
+                controller: controller,
+                focusNode: focusNode,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  hintText: isEditing
+                      ? 'Opcional. Si no cambiás cantidades, reemplaza el lote actual'
+                      : 'Opcional. Ej. Lote feria',
+                ),
+                onChanged: (value) => _rememberLotQuery(value),
+                onFieldSubmitted: (_) => onFieldSubmitted(),
+                validator: _lotValidator,
+              );
+            },
           ),
         ),
         if (isEditing)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'El lote es opcional. Si no elegís uno, las unidades nuevas entran en el lote más reciente. Bajar el stock descuenta el lote más viejo.',
+              'Si no cambiás las cantidades, el lote reemplaza el del stock actual. Si subís el stock, solo las unidades nuevas entran en el lote elegido. Si no elegís uno, las unidades nuevas entran en el lote más reciente. Bajar el stock descuenta el lote más viejo.',
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
@@ -614,6 +632,30 @@ class _ProductFormPageState extends State<ProductFormPage> {
       return 'Tiene que ser menor al precio de lista';
     }
     return null;
+  }
+
+  void _rememberLotQuery(String value) {
+    _lotQuery = value;
+    final store = context.read<AppStore>();
+    final selected = _lotId == null ? null : store.lotById(_lotId!);
+    if (selected != null &&
+        selected.displayName.toLowerCase() == value.trim().toLowerCase()) {
+      return;
+    }
+    _lotId = store.resolveLot(value)?.id;
+  }
+
+  String? _chosenLotId(AppStore store) {
+    final query = _lotQuery.trim();
+    if (query.isEmpty) return null;
+    final selected = _lotId == null ? null : store.lotById(_lotId!);
+    if (selected != null &&
+        (selected.displayName.toLowerCase() == query.toLowerCase() ||
+            (selected.name.trim().isNotEmpty &&
+                selected.name.trim().toLowerCase() == query.toLowerCase()))) {
+      return selected.id;
+    }
+    return store.resolveLot(query)?.id;
   }
 
   String? _lotValidator(String? value) {

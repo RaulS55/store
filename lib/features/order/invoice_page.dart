@@ -16,6 +16,7 @@ typedef InvoiceDownloader =
     Future<bool> Function(
       DraftOrder order, {
       bool? includeProductCode,
+      bool? includeCustomerName,
       String? businessName,
     });
 
@@ -56,6 +57,7 @@ class InvoicePage extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final wide = AppBreakpoints.isWide(context);
     final includeProductCode = store.includeProductCodeInInvoice;
+    final includeCustomerName = store.includeCustomerNameInInvoice;
     final businessName = context.watch<SessionStore?>()?.company?.name;
 
     return SafeArea(
@@ -82,6 +84,7 @@ class InvoicePage extends StatelessWidget {
                 _DownloadInvoiceButton(
                   order: order,
                   includeProductCode: includeProductCode,
+                  includeCustomerName: includeCustomerName,
                   downloadInvoice: downloadInvoice,
                 ),
                 if (!order.isClosed)
@@ -153,6 +156,10 @@ class InvoicePage extends StatelessWidget {
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
+                          if (includeCustomerName)
+                            if (InvoiceDocument.customerName(customer)
+                                case final name?)
+                              _kv(context, 'Cliente', name),
                           _kv(context, 'Pedido #', order.orderNumber),
                           if (InvoiceDocument.phone(customer) case final phone?)
                             _kv(context, 'WhatsApp', phone),
@@ -392,11 +399,13 @@ class _DownloadInvoiceButton extends StatefulWidget {
   const _DownloadInvoiceButton({
     required this.order,
     required this.includeProductCode,
+    required this.includeCustomerName,
     required this.downloadInvoice,
   });
 
   final DraftOrder order;
   final bool includeProductCode;
+  final bool includeCustomerName;
   final InvoiceDownloader downloadInvoice;
 
   @override
@@ -414,6 +423,7 @@ class _DownloadInvoiceButtonState extends State<_DownloadInvoiceButton> {
       ok = await widget.downloadInvoice(
         widget.order,
         includeProductCode: widget.includeProductCode,
+        includeCustomerName: widget.includeCustomerName,
         businessName: context.read<SessionStore?>()?.company?.name,
       );
     } catch (error, stack) {

@@ -205,6 +205,16 @@ class StockLayers {
     ]);
   }
 
+  /// Moves every on-hand layer onto [lotId] without changing quantity or date.
+  static List<StockLayer> reassign(List<StockLayer> layers, String lotId) {
+    final id = lotId.trim();
+    if (id.isEmpty) return sorted(layers);
+    return sorted([
+      for (final layer in layers)
+        if (layer.quantity > 0) layer.copyWith(lotId: id) else layer,
+    ]);
+  }
+
   static StockConsumption consume(List<StockLayer> layers, int quantity) {
     if (quantity <= 0) {
       return StockConsumption(

@@ -232,6 +232,7 @@ class DraftOrder {
     this.ivaEnabled = false,
     this.ivaPercent = 21,
     this.includeProductCodeInInvoice = true,
+    this.includeCustomerNameInInvoice = false,
     this.sena,
     List<OrderPayment>? payments,
     this.source = RecordSource.staff,
@@ -254,6 +255,7 @@ class DraftOrder {
   bool ivaEnabled;
   double ivaPercent;
   bool includeProductCodeInInvoice;
+  bool includeCustomerNameInInvoice;
   double? sena;
   final List<OrderPayment> payments;
   RecordSource source;
@@ -412,6 +414,8 @@ class DraftOrder {
       ivaPercent: (data['ivaPercent'] as num?)?.toDouble() ?? 21,
       includeProductCodeInInvoice:
           data['includeProductCodeInInvoice'] as bool? ?? true,
+      includeCustomerNameInInvoice:
+          data['includeCustomerNameInInvoice'] as bool? ?? false,
       sena: data.containsKey('sena')
           ? (data['sena'] as num?)?.toDouble()
           : null,
@@ -437,6 +441,7 @@ class DraftOrder {
       'ivaEnabled': ivaEnabled,
       'ivaPercent': ivaPercent,
       'includeProductCodeInInvoice': includeProductCodeInInvoice,
+      'includeCustomerNameInInvoice': includeCustomerNameInInvoice,
       if (sena != null) 'sena': sena,
       if (payments.isNotEmpty)
         'payments': [for (final payment in payments) payment.toMap()],

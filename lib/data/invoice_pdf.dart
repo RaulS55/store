@@ -18,9 +18,12 @@ const _border = PdfColor.fromInt(0xFFE6E8EA);
 Future<Uint8List> buildInvoicePdf(
   DraftOrder order, {
   bool? includeProductCode,
+  bool? includeCustomerName,
   String? businessName,
 }) async {
   final showCode = includeProductCode ?? order.includeProductCodeInInvoice;
+  final showCustomer =
+      includeCustomerName ?? order.includeCustomerNameInInvoice;
   final customer = order.customer;
   final doc = pw.Document();
 
@@ -45,6 +48,9 @@ Future<Uint8List> buildInvoicePdf(
           ),
           pw.Center(child: _invoiceSubtitle()),
           pw.SizedBox(height: 20),
+          if (showCustomer)
+            if (InvoiceDocument.customerName(customer) case final name?)
+              _kv('Cliente', name),
           _kv('Pedido #', order.orderNumber),
           if (InvoiceDocument.phone(customer) case final phone?)
             _kv('WhatsApp', phone),
@@ -90,12 +96,14 @@ Future<Uint8List> buildInvoicePdf(
 Future<bool> downloadInvoicePdf(
   DraftOrder order, {
   bool? includeProductCode,
+  bool? includeCustomerName,
   String? businessName,
 }) async {
   if (order.lines.isEmpty) return false;
   final bytes = await buildInvoicePdf(
     order,
     includeProductCode: includeProductCode,
+    includeCustomerName: includeCustomerName,
     businessName: businessName,
   );
   if (bytes.isEmpty) return false;
@@ -109,6 +117,7 @@ Future<bool> downloadInvoicePdf(
 Future<bool> shareInvoicePdf(
   DraftOrder order, {
   bool? includeProductCode,
+  bool? includeCustomerName,
   String? businessName,
   Rect? sharePositionOrigin,
   Future<bool> Function({
@@ -123,6 +132,7 @@ Future<bool> shareInvoicePdf(
   final bytes = await buildInvoicePdf(
     order,
     includeProductCode: includeProductCode,
+    includeCustomerName: includeCustomerName,
     businessName: businessName,
   );
   if (bytes.isEmpty) return false;

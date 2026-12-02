@@ -73,6 +73,8 @@ void main() {
       ),
       'Remeras · Talle M · Negro',
     );
+    expect(InvoiceDocument.customerName(customer), 'Mónica Fernández');
+    expect(InvoiceDocument.customerName(testCustomer(name: '  ')), isNull);
     expect(InvoiceDocument.phone(customer), '+54 9 11 4555-0101');
     expect(InvoiceDocument.phone(testCustomer(phone: null)), isNull);
     expect(InvoiceDocument.phone(testCustomer(phone: '  ')), isNull);
@@ -179,6 +181,14 @@ void main() {
     expect(text, contains('PED-89'));
     expect(text, isNot(contains('WhatsApp')));
     expect(text, isNot(contains('4555')));
+  });
+
+  test('invoice pdf shows the customer name when enabled', () async {
+    final bytes = await buildInvoicePdf(order(), includeCustomerName: true);
+    final text = _pdfText(bytes);
+    expect(text, contains('Cliente'));
+    expect(text, contains('Mónica'));
+    expect(text, contains('Fernández'));
   });
 
   test('invoice pdf hides the product code when disabled', () async {

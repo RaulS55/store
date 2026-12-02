@@ -66,6 +66,26 @@ void main() {
     expect(find.text('TST-0001 - REMERA TEST'), findsOneWidget);
   });
 
+  testWidgets('invoice shows the customer name when the setting is on', (
+    tester,
+  ) async {
+    final store = AppStore();
+    store.setIncludeCustomerNameInInvoice(true);
+    final order = await seedTestOrder(store);
+    expect(store.closeOrder(order.id), isTrue);
+    final closed = store.closedOrders.first;
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: store,
+        child: MaterialApp(home: InvoicePage(orderId: closed.id)),
+      ),
+    );
+
+    expect(find.text('Cliente'), findsOneWidget);
+    expect(find.text(closed.customer.name), findsOneWidget);
+  });
+
   testWidgets('invoice heading uses the business name', (tester) async {
     final store = AppStore();
     addTearDown(store.dispose);
@@ -88,6 +108,7 @@ void main() {
                 (
                   value, {
                   includeProductCode,
+                  includeCustomerName,
                   businessName,
                   sharePositionOrigin,
                 }) async {
@@ -274,7 +295,12 @@ void main() {
             body: InvoicePage(
               orderId: closed.id,
               downloadInvoice:
-                  (value, {includeProductCode, businessName}) async {
+                  (
+                    value, {
+                    includeProductCode,
+                    includeCustomerName,
+                    businessName,
+                  }) async {
                     downloaded = value;
                     includeCode = includeProductCode;
                     return true;
@@ -313,6 +339,7 @@ void main() {
                 (
                   value, {
                   includeProductCode,
+                  includeCustomerName,
                   businessName,
                   sharePositionOrigin,
                 }) async {

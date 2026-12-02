@@ -68,6 +68,7 @@ class SettingsPage extends StatelessWidget {
             const _SenaSettings(),
             const Divider(),
             const _InvoiceProductCodeSettings(),
+            const _InvoiceCustomerNameSettings(),
             const ListTile(
               title: Text('Moneda'),
               subtitle: Text('Pesos argentinos (ARS)'),
@@ -532,6 +533,26 @@ class _InvoiceProductCodeSettings extends StatelessWidget {
         store.includeProductCodeInInvoice
             ? 'El código aparece junto al nombre en la factura'
             : 'Desactivado. La factura muestra solo el nombre.',
+      ),
+      activeTrackColor: AppColors.terracotta,
+    );
+  }
+}
+
+class _InvoiceCustomerNameSettings extends StatelessWidget {
+  const _InvoiceCustomerNameSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    return SwitchListTile(
+      value: store.includeCustomerNameInInvoice,
+      onChanged: store.setIncludeCustomerNameInInvoice,
+      title: const Text('Nombre del cliente en la factura'),
+      subtitle: Text(
+        store.includeCustomerNameInInvoice
+            ? 'El nombre del cliente aparece en la factura'
+            : 'Desactivado. La factura no muestra el nombre.',
       ),
       activeTrackColor: AppColors.terracotta,
     );
