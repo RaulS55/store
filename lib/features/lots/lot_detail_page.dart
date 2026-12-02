@@ -135,11 +135,19 @@ class LotDetailPage extends StatelessWidget {
             ),
             if (stats.sizes.length > 1) ...[
               const SizedBox(height: 12),
-              _SizeSection(sizes: stats.sizes),
+              _SizeSection(
+                sizes: stats.sizes,
+                onTap: (label) =>
+                    showLotShareSheet(context, lot: lot, size: label),
+              ),
             ],
             if (stats.categories.length > 1) ...[
               const SizedBox(height: 12),
-              _CategorySection(categories: stats.categories),
+              _CategorySection(
+                categories: stats.categories,
+                onTap: (label) =>
+                    showLotShareSheet(context, lot: lot, category: label),
+              ),
             ],
           ],
         ],
@@ -199,10 +207,17 @@ class _LotStats extends StatelessWidget {
     );
 
     final sizes = stats.sizes.length > 1
-        ? _SizeSection(sizes: stats.sizes)
+        ? _SizeSection(
+            sizes: stats.sizes,
+            onTap: (label) => showLotShareSheet(context, lot: lot, size: label),
+          )
         : null;
     final categories = stats.categories.length > 1
-        ? _CategorySection(categories: stats.categories)
+        ? _CategorySection(
+            categories: stats.categories,
+            onTap: (label) =>
+                showLotShareSheet(context, lot: lot, category: label),
+          )
         : null;
     if (!wide) {
       return Column(
@@ -237,9 +252,10 @@ class _LotStats extends StatelessWidget {
 }
 
 class _SizeSection extends StatelessWidget {
-  const _SizeSection({required this.sizes});
+  const _SizeSection({required this.sizes, required this.onTap});
 
   final List<LotSizeCount> sizes;
+  final ValueChanged<String> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -250,6 +266,7 @@ class _SizeSection extends StatelessWidget {
         LotShareTable(
           column: 'Talle',
           tableKey: const ValueKey('lot-size-table'),
+          onRowTap: (row) => onTap(row.label),
           rows: [
             for (final size in sizes)
               LotShareRow(
@@ -266,9 +283,10 @@ class _SizeSection extends StatelessWidget {
 }
 
 class _CategorySection extends StatelessWidget {
-  const _CategorySection({required this.categories});
+  const _CategorySection({required this.categories, required this.onTap});
 
   final List<LotCategoryCount> categories;
+  final ValueChanged<String> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -279,6 +297,7 @@ class _CategorySection extends StatelessWidget {
         LotShareTable(
           column: 'Categoría',
           tableKey: const ValueKey('lot-category-table'),
+          onRowTap: (row) => onTap(row.label),
           rows: [
             for (final category in categories)
               LotShareRow(

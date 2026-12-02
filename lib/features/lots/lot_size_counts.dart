@@ -29,11 +29,13 @@ class LotShareTable extends StatefulWidget {
     required this.column,
     required this.rows,
     required this.tableKey,
+    this.onRowTap,
   });
 
   final String column;
   final List<LotShareRow> rows;
   final Key tableKey;
+  final ValueChanged<LotShareRow>? onRowTap;
 
   @override
   State<LotShareTable> createState() => _LotShareTableState();
@@ -93,28 +95,7 @@ class _LotShareTableState extends State<LotShareTable> {
             ],
           ),
           for (final row in visible)
-            TableRow(
-              children: [
-                _cell(context, row.label, strong: true),
-                _cell(
-                  context,
-                  '${row.available}',
-                  color: _countColor(row.available, AppColors.terracotta),
-                ),
-                _cell(
-                  context,
-                  '${row.reserved}',
-                  color: _countColor(row.reserved, AppColors.warning),
-                ),
-                _cell(
-                  context,
-                  '${row.sold}',
-                  color: _countColor(row.sold, AppColors.stockOk),
-                ),
-                _cell(context, '${row.total}', strong: true),
-                _cell(context, _percent(row.total, garments), strong: true),
-              ],
-            ),
+            TableRow(children: _rowCells(context, row, garments)),
         ],
       ),
     );
@@ -193,16 +174,52 @@ class _LotShareTableState extends State<LotShareTable> {
     return '${PercentFormat.of(units / garments * 100)}%';
   }
 
+  List<Widget> _rowCells(BuildContext context, LotShareRow row, int garments) {
+    final open = widget.onRowTap == null ? null : () => widget.onRowTap!(row);
+    return [
+      _cell(
+        context,
+        row.label,
+        strong: true,
+        color: open == null ? null : AppColors.terracotta,
+        onTap: open,
+      ),
+      _cell(
+        context,
+        '${row.available}',
+        color: _countColor(row.available, AppColors.terracotta),
+        onTap: open,
+      ),
+      _cell(
+        context,
+        '${row.reserved}',
+        color: _countColor(row.reserved, AppColors.warning),
+        onTap: open,
+      ),
+      _cell(
+        context,
+        '${row.sold}',
+        color: _countColor(row.sold, AppColors.stockOk),
+        onTap: open,
+      ),
+      _cell(context, '${row.total}', strong: true, onTap: open),
+      _cell(context, _percent(row.total, garments), strong: true, onTap: open),
+    ];
+  }
+
   Widget _cell(
     BuildContext context,
     String text, {
     bool strong = false,
     Color? color,
+    VoidCallback? onTap,
   }) {
-    return Padding(
+    final child = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       child: _cellText(context, text, strong: strong, color: color),
     );
+    if (onTap == null) return child;
+    return InkWell(onTap: onTap, child: child);
   }
 
   Widget _cellText(

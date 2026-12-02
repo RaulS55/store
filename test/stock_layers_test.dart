@@ -79,11 +79,11 @@ void main() {
     final reservedA = store.statsForLot(store.lotById('l1')!);
     final reservedB = store.statsForLot(store.lotById('l2')!);
     expect(reservedA.availableUnits, 0);
-    expect(reservedA.reservedUnits, 2);
-    expect(reservedA.reservedValue, 30000);
+    expect(reservedA.reservedUnits, 0);
+    expect(reservedA.reservedValue, 0);
     expect(reservedB.availableUnits, 1);
-    expect(reservedB.reservedUnits, 2);
-    expect(reservedB.reservedValue, 30000);
+    expect(reservedB.reservedUnits, 4);
+    expect(reservedB.reservedValue, 60000);
 
     store.setLineQty(order.id, order.lines.single.lineKey, 1);
     expect(store.saveOrderStock(order.id), SaveStockResult.saved);
@@ -292,7 +292,7 @@ void main() {
     );
   });
 
-  test('old sales stay on the lot saved in the order line', () {
+  test('a sale follows the lot the garment is assigned to now', () {
     final live = testProduct(id: 'p1', lotId: 'l2', stock: 4, price: 15000);
     final soldAs = testProduct(id: 'p1', lotId: 'l1', stock: 1, price: 15000);
     final closed = DraftOrder(
@@ -319,11 +319,15 @@ void main() {
       closedOrders: [closed],
     );
 
-    expect(first.soldUnits, 1);
-    expect(first.soldValue, 15000);
+    expect(first.soldUnits, 0);
+    expect(first.soldValue, 0);
     expect(first.availableUnits, 0);
-    expect(second.soldUnits, 0);
+    expect(first.categories, isEmpty);
+    expect(second.soldUnits, 1);
+    expect(second.soldValue, 15000);
     expect(second.availableUnits, 4);
+    expect(second.categories.single.category, 'Remeras');
+    expect(second.categories.single.sold, 1);
   });
 
   test('editing without a stock change moves units onto the chosen lot', () {

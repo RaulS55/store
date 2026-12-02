@@ -483,4 +483,228 @@ void main() {
       stats.garmentUnits,
     );
   });
+
+  test('a size or category lists only its garments', () async {
+    final store = AppStore();
+    addTearDown(store.dispose);
+    final lot = testLot(id: 'l1', cost: 40000, quantity: 10, unitCost: 4000);
+    await store.upsertLot(lot);
+    await store.upsertProduct(
+      _shareProduct(
+        id: 'p1',
+        name: 'Remera',
+        sku: 'R-1',
+        size: 'S',
+        category: ApparelCategory.remeras,
+        stock: 3,
+      ),
+    );
+    await store.upsertProduct(
+      _shareProduct(
+        id: 'p2',
+        name: 'Pantalón',
+        sku: 'P-1',
+        size: 'M',
+        category: ApparelCategory.pantalones,
+        stock: 2,
+      ),
+    );
+    final remera = store.productById('p1')!;
+    final order = await seedTestOrder(store, product: remera);
+    expect(store.saveOrderStock(order.id), SaveStockResult.saved);
+
+    final sizeShares = _shares(store, size: 'S');
+    expect(sizeShares.map((item) => item.product.id), ['p1']);
+    expect(sizeShares.single.available, 2);
+    expect(sizeShares.single.reserved, 1);
+    expect(sizeShares.single.detail, '2 sin vender · 1 reservada');
+    expect(_shares(store, size: 'M').map((item) => item.product.id), ['p2']);
+    expect(_shares(store, category: 'Remeras').single.product.name, 'Remera');
+    expect(
+      _shares(store, category: 'Pantalones').single.product.name,
+      'Pantalón',
+    );
+    expect(_shares(store, size: 'L'), isEmpty);
+  });
+
+  test('correcting a lot moves the sale that came from that receipt', () async {
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(
+      testLot(id: 'l1', cost: 40000, quantity: 3, unitCost: 4000),
+    );
+    await store.upsertLot(
+      testLot(
+        id: 'l2',
+        name: 'Lote correcto',
+        cost: 10000,
+        quantity: 3,
+        unitCost: 1000,
+      ),
+    );
+    await store.upsertProduct(
+      testProduct(
+        id: 'p1',
+        name: 'Remera',
+        lotId: 'l1',
+        stock: 3,
+        price: 15000,
+      ),
+    );
+    final product = store.productById('p1')!;
+    final order = store.createOrder(await seedTestCustomer(store));
+    expect(store.addToOrder(product, product.variants.first), isTrue);
+    expect(store.closeOrder(order.id), isTrue);
+
+    final current = store.productById('p1')!;
+    final assignment = Product.assignLots(
+      previous: current,
+      variants: current.variants,
+      addedLotId: 'l2',
+      canAssignLot: true,
+      isEditing: true,
+      receivedAt: DateTime.utc(2026, 6, 2),
+    );
+    expect(assignment.movedFromLotId, 'l1');
+    await store.upsertProduct(
+      current.copyWith(variants: assignment.variants, lotId: assignment.lotId),
+    );
+    await store.replaceOpenLot(
+      productId: 'p1',
+      fromLotId: assignment.movedFromLotId!,
+      toLotId: assignment.lotId,
+    );
+
+    expect(store.closedOrders.single.lines.single.product.lotId, 'l1');
+    final previous = store.statsForLot(store.lotById('l1')!);
+    final corrected = store.statsForLot(store.lotById('l2')!);
+    expect(previous.soldUnits, 0);
+    expect(previous.availableUnits, 0);
+    expect(previous.categories, isEmpty);
+    expect(corrected.soldUnits, 1);
+    expect(corrected.availableUnits, 2);
+    expect(corrected.categories.single.category, 'Remeras');
+    expect(corrected.categories.single.sold, 1);
+    expect(corrected.categories.single.available, 2);
+    expect(_categoryShares(store, 'l1'), isEmpty);
+    final shares = _categoryShares(store, 'l2');
+    expect(shares.single.product.id, 'p1');
+    expect(shares.single.sold, 1);
+    expect(shares.single.available, 2);
+  });
+
+  test(
+    'restocking a sold-out lot moves that sale to the current lot',
+    () async {
+      final store = AppStore();
+      addTearDown(store.dispose);
+      await store.upsertLot(
+        testLot(id: 'l1', cost: 40000, quantity: 2, unitCost: 4000),
+      );
+      await store.upsertLot(
+        testLot(
+          id: 'l2',
+          name: 'Lote nuevo',
+          cost: 10000,
+          quantity: 2,
+          unitCost: 1000,
+        ),
+      );
+      await store.upsertProduct(
+        testProduct(
+          id: 'p1',
+          name: 'Remera',
+          lotId: 'l1',
+          stock: 2,
+          price: 15000,
+        ),
+      );
+      final product = store.productById('p1')!;
+      final order = store.createOrder(await seedTestCustomer(store));
+      expect(
+        store.addToOrder(product, product.variants.first, quantity: 2),
+        isTrue,
+      );
+      expect(store.closeOrder(order.id), isTrue);
+      expect(store.productById('p1')!.stock, 0);
+      expect(
+        await store.restockProduct(
+          productId: 'p1',
+          lotId: 'l2',
+          quantities: {product.variants.first.key: 2},
+        ),
+        isTrue,
+      );
+
+      final original = store.statsForLot(store.lotById('l1')!);
+      final restocked = store.statsForLot(store.lotById('l2')!);
+      expect(original.soldUnits, 0);
+      expect(original.availableUnits, 0);
+      expect(original.categories, isEmpty);
+      expect(restocked.soldUnits, 2);
+      expect(restocked.availableUnits, 2);
+      expect(restocked.categories.single.sold, 2);
+      expect(restocked.categories.single.available, 2);
+      expect(_categoryShares(store, 'l1'), isEmpty);
+      final shares = _categoryShares(store, 'l2');
+      expect(shares.single.sold, 2);
+      expect(shares.single.available, 2);
+    },
+  );
+}
+
+Product _shareProduct({
+  required String id,
+  required String name,
+  required String sku,
+  required String size,
+  required ApparelCategory category,
+  required int stock,
+}) {
+  final stamp = DateTime.utc(2026, 9, 11);
+  return Product(
+    id: id,
+    name: name,
+    sku: sku,
+    category: category,
+    brand: 'Test',
+    price: 15000,
+    images: const [],
+    lotId: 'l1',
+    createdAt: stamp,
+    updatedAt: stamp,
+    variants: [
+      ProductVariant(
+        size: size,
+        color: 'Negro',
+        colorHex: '#1E1E1E',
+        stock: stock,
+      ),
+    ],
+  );
+}
+
+List<LotGarmentShare> _shares(
+  AppStore store, {
+  String? size,
+  String? category,
+}) {
+  return garmentsForLotShare(
+    lot: store.lotById('l1')!,
+    products: store.products,
+    openOrders: store.orders,
+    closedOrders: store.closedOrders,
+    size: size,
+    category: category,
+  );
+}
+
+List<LotGarmentShare> _categoryShares(AppStore store, String lotId) {
+  return garmentsForLotShare(
+    lot: store.lotById(lotId)!,
+    products: store.products,
+    openOrders: store.orders,
+    closedOrders: store.closedOrders,
+    category: 'Remeras',
+  );
 }

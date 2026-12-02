@@ -610,6 +610,95 @@ void main() {
     await tester.pump();
     expect(_categoryOrder(tester), ['Pantalones', 'Remeras']);
   });
+
+  testWidgets('tapping a size or category lists its garments', (tester) async {
+    _setPhoneView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'l1', name: 'Lote feria'));
+    final stamp = DateTime.utc(2026, 9, 11);
+    await store.upsertProduct(
+      Product(
+        id: 'p1',
+        name: 'Remera básica',
+        sku: 'R-1',
+        category: ApparelCategory.remeras,
+        brand: 'Test',
+        price: 15000,
+        images: const [],
+        lotId: 'l1',
+        createdAt: stamp,
+        updatedAt: stamp,
+        variants: const [
+          ProductVariant(
+            size: 'S',
+            color: 'Negro',
+            colorHex: '#1E1E1E',
+            stock: 3,
+          ),
+        ],
+      ),
+    );
+    await store.upsertProduct(
+      Product(
+        id: 'p2',
+        name: 'Jean azul',
+        sku: 'P-1',
+        category: ApparelCategory.pantalones,
+        brand: 'Test',
+        price: 20000,
+        images: const [],
+        lotId: 'l1',
+        createdAt: stamp,
+        updatedAt: stamp,
+        variants: const [
+          ProductVariant(
+            size: 'M',
+            color: 'Azul',
+            colorHex: '#1E3A8A',
+            stock: 2,
+          ),
+        ],
+      ),
+    );
+
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+    final router = createRouter(session);
+
+    await tester.pumpWidget(
+      _app(store: store, session: session, router: router),
+    );
+    await tester.pumpAndSettle();
+
+    router.go('/lotes/l1');
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('S'));
+    await tester.tap(find.text('S'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Talle S'), findsOneWidget);
+    expect(find.text('Remera básica'), findsOneWidget);
+    expect(find.text('3 sin vender'), findsOneWidget);
+    expect(find.text('Jean azul'), findsNothing);
+
+    await tester.tap(find.text('Remera básica'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/producto/p1');
+
+    router.go('/lotes/l1');
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Pantalones'));
+    await tester.tap(find.text('Pantalones'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('lot-share-sheet')), findsOneWidget);
+    expect(find.text('Jean azul'), findsOneWidget);
+    expect(find.text('2 sin vender'), findsOneWidget);
+    expect(find.text('Remera básica'), findsNothing);
+  });
 }
 
 List<String> _categoryOrder(WidgetTester tester) {

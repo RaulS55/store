@@ -19,10 +19,7 @@ class LotSizeCount {
 
   int get total => available + reserved + sold;
 
-  String get label {
-    final trimmed = size.trim();
-    return trimmed.isEmpty ? 'Sin talle' : trimmed;
-  }
+  String get label => lotSizeLabel(size);
 
   String get detail =>
       '$available sin vender · ${_plural(reserved, 'reservada', 'reservadas')} · ${_plural(sold, 'vendida', 'vendidas')}';
@@ -160,8 +157,7 @@ LotStats computeLotStats({
       if (units <= 0) continue;
       reservedUnits += units;
       _tally(sizeCounts, hold.size).reserved += units;
-      _tallyCategory(categoryCounts, line?.product ?? product).reserved +=
-          units;
+      _tallyCategory(categoryCounts, product).reserved += units;
       final unitPrice = line?.unitPrice ?? product.sellingPrice;
       reservedValue += unitPrice * units;
     }
@@ -187,7 +183,7 @@ LotStats computeLotStats({
       if (units <= 0) continue;
       soldUnits += units;
       _tally(sizeCounts, line.variant.size).sold += units;
-      _tallyCategory(categoryCounts, line.product).sold += units;
+      _tallyCategory(categoryCounts, product).sold += units;
       soldValue += line.unitPrice * units;
     }
   }
@@ -226,12 +222,18 @@ _SizeTally _tally(Map<String, _SizeTally> counts, String size) {
 
 const _uncategorized = 'Sin categoría';
 
-_SizeTally _tallyCategory(Map<String, _SizeTally> counts, Product product) {
+String lotSizeLabel(String size) {
+  final trimmed = ApparelSizes.resolve(size).trim();
+  return trimmed.isEmpty ? 'Sin talle' : trimmed;
+}
+
+String lotCategoryLabel(Product product) {
   final label = product.categoryLabel.trim();
-  return counts.putIfAbsent(
-    label.isEmpty ? _uncategorized : label,
-    _SizeTally.new,
-  );
+  return label.isEmpty ? _uncategorized : label;
+}
+
+_SizeTally _tallyCategory(Map<String, _SizeTally> counts, Product product) {
+  return counts.putIfAbsent(lotCategoryLabel(product), _SizeTally.new);
 }
 
 List<LotCategoryCount> _categoryCountsOf(Map<String, _SizeTally> counts) {
@@ -269,17 +271,28 @@ List<LotSizeCount> _sizeCountsOf(Map<String, _SizeTally> counts) {
 
 /// Units of [lotId] in a reservation, or in the line when the order is older
 /// and does not record which lot the units came from.
+///
+/// A garment assigned to one lot counts there, including sales closed while
+/// it still carried another lot. Units split across several lots stay with
+/// the lot recorded on the order.
 int unitsForLot({
   required String lotId,
   required StockReservation? hold,
   required OrderLine? line,
   required Product? product,
 }) {
+  final assigned = _singleAssignedLot(product);
+  if (assigned != null) {
+    if (assigned != lotId) return 0;
+    if (hold != null && hold.quantity > 0) return hold.quantity;
+    return line?.quantity ?? 0;
+  }
   final allocations = hold?.allocations ?? const <LotAllocation>[];
   if (allocations.any((allocation) => allocation.quantity > 0)) {
     var sum = 0;
     for (final allocation in allocations) {
-      if (allocation.lotId == lotId && allocation.quantity > 0) {
+      if (allocation.quantity <= 0) continue;
+      if (_lotAfterCorrection(product, allocation) == lotId) {
         sum += allocation.quantity;
       }
     }
@@ -292,6 +305,187 @@ int unitsForLot({
   if (fallback != lotId) return 0;
   if (hold != null) return hold.quantity;
   return line?.quantity ?? 0;
+}
+
+/// The only lot this garment belongs to, or null when its stock is split.
+String? _singleAssignedLot(Product? product) {
+  if (product == null) return null;
+  final holdings = product.lotHoldings;
+  if (holdings.length > 1) return null;
+  if (holdings.length == 1) return holdings.single.lotId;
+  final id = product.persistedLotId.trim();
+  return id.isEmpty ? null : id;
+}
+
+/// Lot that owns [allocation] after a correction that kept the receipt date.
+///
+/// Stays on [LotAllocation.lotId] when that receipt is gone, still on its
+/// original lot, or split across more than one lot.
+String _lotAfterCorrection(Product? product, LotAllocation allocation) {
+  if (product == null) return allocation.lotId;
+  String? current;
+  for (final variant in product.variants) {
+    for (final layer in product.layersOf(variant)) {
+      if (layer.quantity <= 0) continue;
+      final id = layer.lotId.trim();
+      if (id.isEmpty) continue;
+      if (!StockLayers.sameMoment(layer.receivedAt, allocation.receivedAt)) {
+        continue;
+      }
+      if (current != null && current != id) return allocation.lotId;
+      current = id;
+    }
+  }
+  if (current == null || current == allocation.lotId) return allocation.lotId;
+  return current;
+}
+
+/// Prenda que aporta unidades a un talle o a una categoría del lote.
+class LotGarmentShare {
+  const LotGarmentShare({
+    required this.product,
+    required this.available,
+    required this.reserved,
+    required this.sold,
+  });
+
+  final Product product;
+  final int available;
+  final int reserved;
+  final int sold;
+
+  int get total => available + reserved + sold;
+
+  String get detail {
+    final parts = <String>[
+      if (available > 0) '$available sin vender',
+      if (reserved > 0) _plural(reserved, 'reservada', 'reservadas'),
+      if (sold > 0) _plural(sold, 'vendida', 'vendidas'),
+    ];
+    return parts.join(' · ');
+  }
+}
+
+class _GarmentTally {
+  _GarmentTally(this.product);
+
+  final Product product;
+  int available = 0;
+  int reserved = 0;
+  int sold = 0;
+
+  int get total => available + reserved + sold;
+}
+
+/// Prendas del lote que entran en [size] o en [category].
+///
+/// Usa las mismas reglas que [computeLotStats]: stock del lote, reservas
+/// activas y ventas cerradas.
+List<LotGarmentShare> garmentsForLotShare({
+  required Lot lot,
+  required List<Product> products,
+  required List<DraftOrder> openOrders,
+  required List<DraftOrder> closedOrders,
+  String? size,
+  String? category,
+}) {
+  final bySize = size != null;
+  final live = <String, Product>{};
+  for (final product in products) {
+    if (product.isDeleted) continue;
+    live[product.id] = product;
+  }
+
+  final tallies = <String, _GarmentTally>{};
+
+  void bump(Product product, void Function(_GarmentTally tally) apply) {
+    apply(tallies.putIfAbsent(product.id, () => _GarmentTally(product)));
+  }
+
+  bool matchesSize(String raw) => !bySize || lotSizeLabel(raw) == size;
+  bool matchesCategory(Product product) =>
+      bySize || lotCategoryLabel(product) == category;
+
+  for (final product in live.values) {
+    if (bySize) {
+      for (final variant in product.variants) {
+        if (!matchesSize(variant.size)) continue;
+        var sizeUnits = 0;
+        for (final layer in product.layersOf(variant)) {
+          if (layer.lotId == lot.id && layer.quantity > 0) {
+            sizeUnits += layer.quantity;
+          }
+        }
+        if (sizeUnits <= 0) continue;
+        bump(product, (tally) => tally.available += sizeUnits);
+      }
+      continue;
+    }
+    if (!matchesCategory(product)) continue;
+    final units = product.unitsInLot(lot.id);
+    if (units <= 0) continue;
+    bump(product, (tally) => tally.available += units);
+  }
+
+  for (final order in openOrders) {
+    if (order.isDeleted || !order.isActive) continue;
+    final linesByKey = {for (final line in order.lines) line.lineKey: line};
+    for (final hold in order.stockReservations) {
+      if (hold.quantity <= 0) continue;
+      final product = live[hold.productId];
+      if (product == null) continue;
+      if (!matchesSize(hold.size)) continue;
+      final line = linesByKey[hold.key];
+      if (!matchesCategory(product)) continue;
+      final units = unitsForLot(
+        lotId: lot.id,
+        hold: hold,
+        line: line,
+        product: product,
+      );
+      if (units <= 0) continue;
+      bump(product, (tally) => tally.reserved += units);
+    }
+  }
+
+  for (final order in closedOrders) {
+    if (order.isDeleted || !order.isClosed) continue;
+    final holdsByKey = {
+      for (final hold in order.stockReservations) hold.key: hold,
+    };
+    for (final line in order.lines) {
+      if (line.quantity <= 0) continue;
+      final product = live[line.product.id];
+      if (product == null) continue;
+      if (!matchesSize(line.variant.size)) continue;
+      if (!matchesCategory(product)) continue;
+      final units = unitsForLot(
+        lotId: lot.id,
+        hold: holdsByKey[line.lineKey],
+        line: line,
+        product: product,
+      );
+      if (units <= 0) continue;
+      bump(product, (tally) => tally.sold += units);
+    }
+  }
+
+  final shares =
+      [
+        for (final tally in tallies.values)
+          if (tally.total > 0)
+            LotGarmentShare(
+              product: tally.product,
+              available: tally.available,
+              reserved: tally.reserved,
+              sold: tally.sold,
+            ),
+      ]..sort(
+        (a, b) => a.product.name.toLowerCase().compareTo(
+          b.product.name.toLowerCase(),
+        ),
+      );
+  return shares;
 }
 
 double _remainingPercent(double cost, double recovered) {
