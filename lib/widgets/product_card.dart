@@ -1,11 +1,56 @@
 import 'package:flutter/material.dart';
 
+import '../data/formatters.dart';
 import '../models/product.dart';
 import '../theme/tokens.dart';
 import 'offer_price.dart';
 import 'product_image.dart';
 import 'size_chip_line.dart';
 import 'stock_dot.dart';
+
+class _WeightStock extends StatelessWidget {
+  const _WeightStock({required this.product});
+
+  final Product product;
+
+  @override
+  Widget build(BuildContext context) {
+    final out = product.weightKg <= 0;
+    final range = product.sizeRange.trim();
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: out
+          ? AppColors.stockLow
+          : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.72),
+      fontWeight: out ? FontWeight.w700 : null,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            StockDot(low: out),
+            const SizedBox(width: 6),
+            Text(
+              out ? 'Sin stock' : '${KiloFormat.of(product.weightKg)} kg',
+              style: style,
+            ),
+          ],
+        ),
+        if (range.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            range,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 class ProductCard extends StatelessWidget {
   const ProductCard({
@@ -122,7 +167,11 @@ class ProductCard extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    '${product.stock}',
+                                    product.byWeight
+                                        ? (product.weightKg <= 0
+                                              ? '0 kg'
+                                              : '${KiloFormat.of(product.weightKg)} kg')
+                                        : '${product.stock}',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -173,7 +222,9 @@ class ProductCard extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 8),
-                    if (showSizeChips)
+                    if (product.byWeight)
+                      _WeightStock(product: product)
+                    else if (showSizeChips)
                       SizeChipLine(sizes: product.sizes)
                     else if (onlySize != null)
                       StockLabel(stock: product.stock, size: onlySize)

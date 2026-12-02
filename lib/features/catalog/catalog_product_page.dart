@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/catalog_guest_store.dart';
+import '../../data/formatters.dart';
 import '../../data/product_share.dart';
 import '../../models/product.dart';
 import '../../theme/tokens.dart';
@@ -203,10 +204,18 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
                       ),
                       Row(
                         children: [
-                          StockDot(low: product.isLowStock),
+                          StockDot(
+                            low: product.isLowStock || product.isOutOfStock,
+                          ),
                           const SizedBox(width: 6),
                           Text(
-                            product.stock <= 0 ? 'Sin stock' : 'Disponible',
+                            product.byWeight
+                                ? (product.weightKg <= 0
+                                      ? 'Sin stock'
+                                      : '${KiloFormat.of(product.weightKg)} kg')
+                                : product.stock <= 0
+                                ? 'Sin stock'
+                                : 'Disponible',
                             style: Theme.of(context).textTheme.labelLarge
                                 ?.copyWith(
                                   color: product.isLowStock
@@ -248,19 +257,23 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
                   ),
                   const SizedBox(height: 16),
                   ProductMetaChips(product: product),
-                  VariantPicker(
-                    product: product,
-                    selection: selection,
-                    onChanged: (s) => setState(() => _selection = s),
-                    quantityFor: _quantityFor,
-                    onQuantityChanged: _setQuantity,
-                  ),
-                  if (product.showsSizeSummary) ...[
-                    const SizedBox(height: 12),
-                    if (product.equivalentMatchesGarmentSize)
-                      _Attr('Talle', product.sizeLabel)
-                    else
-                      ProductEquivalentSizes(product: product),
+                  if (product.byWeight && product.sizeRange.trim().isNotEmpty)
+                    _Attr('Talles', product.sizeRange.trim())
+                  else if (!product.byWeight) ...[
+                    VariantPicker(
+                      product: product,
+                      selection: selection,
+                      onChanged: (s) => setState(() => _selection = s),
+                      quantityFor: _quantityFor,
+                      onQuantityChanged: _setQuantity,
+                    ),
+                    if (product.showsSizeSummary) ...[
+                      const SizedBox(height: 12),
+                      if (product.equivalentMatchesGarmentSize)
+                        _Attr('Talle', product.sizeLabel)
+                      else
+                        ProductEquivalentSizes(product: product),
+                    ],
                   ],
                 ],
               ),
@@ -268,16 +281,20 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: FilledButton.icon(
-            onPressed: canAdd ? () => _add(store, product) : null,
-            icon: const Icon(Icons.add_shopping_cart_outlined),
-            label: Text(product.stock <= 0 ? 'Sin stock' : 'Agregar al pedido'),
-          ),
-        ),
-      ),
+      bottomNavigationBar: product.byWeight
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: FilledButton.icon(
+                  onPressed: canAdd ? () => _add(store, product) : null,
+                  icon: const Icon(Icons.add_shopping_cart_outlined),
+                  label: Text(
+                    product.stock <= 0 ? 'Sin stock' : 'Agregar al pedido',
+                  ),
+                ),
+              ),
+            ),
     );
   }
 

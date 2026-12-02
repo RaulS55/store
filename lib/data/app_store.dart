@@ -673,27 +673,35 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     return null;
   }
 
-  List<Lot> lotSuggestions(String query) {
+  List<Lot> lotSuggestions(String query, {bool? byWeight}) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) return List<Lot>.unmodifiable(_lots);
     return [
       for (final lot in _lots)
-        if (_lotMatchesQuery(lot, q)) lot,
+        if (_matchesLotMeasure(lot, byWeight) &&
+            (q.isEmpty || _lotMatchesQuery(lot, q)))
+          lot,
     ];
   }
 
-  Lot? resolveLot(String raw) {
+  Lot? resolveLot(String raw, {bool? byWeight}) {
     final query = raw.trim();
     if (query.isEmpty) return null;
     final q = query.toLowerCase();
     for (final lot in _lots) {
+      if (!_matchesLotMeasure(lot, byWeight)) continue;
       if (lot.displayName.toLowerCase() == q) return lot;
     }
     for (final lot in _lots) {
+      if (!_matchesLotMeasure(lot, byWeight)) continue;
       final name = lot.name.trim();
       if (name.isNotEmpty && name.toLowerCase() == q) return lot;
     }
     return null;
+  }
+
+  bool _matchesLotMeasure(Lot lot, bool? byWeight) {
+    if (byWeight == null) return true;
+    return lot.byWeight == byWeight;
   }
 
   bool _lotMatchesQuery(Lot lot, String q) {
@@ -1099,6 +1107,34 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     }
     if (!changed) return false;
     _commitLayers(product, layersByKey);
+    return true;
+  }
+
+  Future<bool> restockWeight({
+    required String productId,
+    required double addKg,
+    String? lotId,
+  }) async {
+    final product = productById(productId);
+    if (product == null || !product.byWeight || !addKg.isFinite || addKg <= 0) {
+      return false;
+    }
+    final chosen = lotId?.trim() ?? '';
+    if (chosen.isNotEmpty) {
+      final lot = lotById(chosen);
+      if (lot == null || !lot.byWeight) return false;
+    }
+    final next = _stamp(
+      product.copyWith(
+        weightKg: product.weightKg + addKg,
+        lotId: chosen.isNotEmpty ? chosen : product.lotId,
+      ),
+    );
+    final index = _products.indexWhere((item) => item.id == product.id);
+    if (index < 0) return false;
+    _products[index] = next;
+    notifyListeners();
+    await _persist(next);
     return true;
   }
 

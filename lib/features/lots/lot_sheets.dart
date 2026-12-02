@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
 import '../../models/lot.dart';
+import '../../models/product.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_snack_bar.dart';
 import '../customers/customer_sheets.dart';
@@ -25,13 +26,17 @@ class _LotFormSheet extends StatefulWidget {
   State<_LotFormSheet> createState() => _LotFormSheetState();
 }
 
+enum _LotMeasure { units, weight }
+
 class _LotFormSheetState extends State<_LotFormSheet> {
   late final TextEditingController _name;
   late final TextEditingController _cost;
   late final TextEditingController _quantity;
+  late final TextEditingController _weight;
   late final TextEditingController _unitCost;
   late final TextEditingController _soldElsewhere;
   late DateTime _date;
+  late _LotMeasure _measure;
   var _saving = false;
   var _syncing = false;
 
@@ -46,8 +51,14 @@ class _LotFormSheetState extends State<_LotFormSheet> {
     _quantity = TextEditingController(
       text: lot?.quantity == null ? '' : '${lot!.quantity}',
     );
+    _weight = TextEditingController(
+      text: lot != null && lot.byWeight ? KiloFormat.of(lot.weightKg!) : '',
+    );
+    _measure = lot?.byWeight == true ? _LotMeasure.weight : _LotMeasure.units;
     _unitCost = TextEditingController(
-      text: _unitFrom(lot?.cost, lot?.quantity),
+      text: lot?.byWeight == true
+          ? _kiloPriceFrom(lot?.cost, lot?.weightKg)
+          : _unitFrom(lot?.cost, lot?.quantity),
     );
     _soldElsewhere = TextEditingController(
       text: lot == null || lot.soldElsewhere <= 0
@@ -58,15 +69,18 @@ class _LotFormSheetState extends State<_LotFormSheet> {
     _date = lot?.calendarDate ?? DateTime(today.year, today.month, today.day);
     _cost.addListener(_recalculateUnit);
     _quantity.addListener(_recalculateUnit);
+    _weight.addListener(_recalculateUnit);
   }
 
   @override
   void dispose() {
     _cost.removeListener(_recalculateUnit);
     _quantity.removeListener(_recalculateUnit);
+    _weight.removeListener(_recalculateUnit);
     _name.dispose();
     _cost.dispose();
     _quantity.dispose();
+    _weight.dispose();
     _unitCost.dispose();
     _soldElsewhere.dispose();
     super.dispose();
@@ -77,6 +91,22 @@ class _LotFormSheetState extends State<_LotFormSheet> {
   String _unitFrom(double? cost, int? quantity) {
     if (cost == null || quantity == null || quantity <= 0) return '';
     return MoneyFormat.grouped(cost / quantity);
+  }
+
+  String _kiloPriceFrom(double? cost, double? kilos) {
+    if (cost == null || kilos == null || kilos <= 0) return '';
+    return MoneyFormat.grouped(cost / kilos);
+  }
+
+  bool _measureLocked(AppStore store) {
+    final lot = widget.lot;
+    if (lot == null) return false;
+    final id = lot.id;
+    return store.products.any(
+      (Product product) =>
+          !product.isDeleted &&
+          (product.lotId.trim() == id || product.unitsInLot(id) > 0),
+    );
   }
 
   void _setText(TextEditingController controller, String value) {
@@ -91,16 +121,24 @@ class _LotFormSheetState extends State<_LotFormSheet> {
   void _recalculateUnit() {
     if (_syncing) return;
     setState(() {});
-    final qty = int.tryParse(_quantity.text.trim());
     final cost = _parseMoney(_cost.text);
-    final next = _unitFrom(cost, qty != null && qty > 0 ? qty : null);
+    final parsedQty = int.tryParse(_quantity.text.trim());
+    final next = _measure == _LotMeasure.weight
+        ? _kiloPriceFrom(cost, KiloFormat.parse(_weight.text))
+        : _unitFrom(
+            cost,
+            parsedQty != null && parsedQty > 0 ? parsedQty : null,
+          );
     if (_unitCost.text != next) _setText(_unitCost, next);
   }
 
   @override
   Widget build(BuildContext context) {
     final editing = widget.lot != null;
-    final canSave = _parseMoney(_cost.text) != null && !_saving;
+    final byWeight = _measure == _LotMeasure.weight;
+    final measureReady = !byWeight || KiloFormat.parse(_weight.text) != null;
+    final canSave = _parseMoney(_cost.text) != null && measureReady && !_saving;
+    final locked = _measureLocked(context.watch<AppStore>());
     return ColoredBox(
       color: Colors.white,
       child: SingleChildScrollView(
@@ -116,11 +154,43 @@ class _LotFormSheetState extends State<_LotFormSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'El precio de lote es obligatorio. El precio unitario se calcula solo.',
+              byWeight
+                  ? 'El precio de lote es obligatorio. El precio por kilo se calcula solo.'
+                  : 'El precio de lote es obligatorio. El precio unitario se calcula solo.',
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: AppColors.slate),
             ),
+            const SizedBox(height: 16),
+            SegmentedButton<_LotMeasure>(
+              key: const ValueKey('lot-measure'),
+              segments: const [
+                ButtonSegment(
+                  value: _LotMeasure.units,
+                  label: Text('Por unidades'),
+                ),
+                ButtonSegment(
+                  value: _LotMeasure.weight,
+                  label: Text('Por kilo'),
+                ),
+              ],
+              selected: {_measure},
+              onSelectionChanged: locked
+                  ? null
+                  : (selection) {
+                      setState(() => _measure = selection.first);
+                      _recalculateUnit();
+                    },
+            ),
+            if (locked) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Este lote ya tiene prendas. El modo no se puede cambiar.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: AppColors.slate),
+              ),
+            ],
             const SizedBox(height: 16),
             InkWell(
               key: const ValueKey('lot-date'),
@@ -156,25 +226,41 @@ class _LotFormSheetState extends State<_LotFormSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('lot-quantity'),
-              controller: _quantity,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Cantidad (opcional)',
-                hintText: 'Unidades del lote',
+            if (byWeight)
+              TextField(
+                key: const ValueKey('lot-weight'),
+                controller: _weight,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [KiloFormat.inputFormatter],
+                decoration: const InputDecoration(
+                  labelText: 'Kilos',
+                  hintText: 'Ej. 12,5',
+                ),
+              )
+            else
+              TextField(
+                key: const ValueKey('lot-quantity'),
+                controller: _quantity,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Cantidad (opcional)',
+                  hintText: 'Unidades del lote',
+                ),
               ),
-            ),
             const SizedBox(height: 12),
             TextField(
               key: const ValueKey('lot-unit-cost'),
               controller: _unitCost,
               readOnly: true,
               enableInteractiveSelection: false,
-              decoration: const InputDecoration(
-                labelText: 'Precio unitario',
-                hintText: 'Precio de lote / cantidad',
+              decoration: InputDecoration(
+                labelText: byWeight ? 'Precio por kilo' : 'Precio unitario',
+                hintText: byWeight
+                    ? 'Precio de lote / kilos'
+                    : 'Precio de lote / cantidad',
               ),
             ),
             const SizedBox(height: 12),
@@ -220,9 +306,16 @@ class _LotFormSheetState extends State<_LotFormSheet> {
     setState(() => _saving = true);
     final store = context.read<AppStore>();
     final existing = widget.lot;
+    final byWeight = _measure == _LotMeasure.weight;
+    final kilos = byWeight ? KiloFormat.parse(_weight.text) : null;
+    if (byWeight && kilos == null) return;
     final qty = int.tryParse(_quantity.text.trim());
-    final quantity = qty != null && qty > 0 ? qty : null;
-    final unit = quantity == null ? null : cost / quantity;
+    final quantity = byWeight || qty == null || qty <= 0 ? null : qty;
+    final unit = byWeight
+        ? cost / kilos!
+        : quantity == null
+        ? null
+        : cost / quantity;
     try {
       final now = DateTime.now().toUtc();
       final lot = Lot(
@@ -230,6 +323,7 @@ class _LotFormSheetState extends State<_LotFormSheet> {
         name: _name.text.trim(),
         cost: cost,
         quantity: quantity,
+        weightKg: kilos,
         unitCost: unit,
         soldElsewhere: _parseMoney(_soldElsewhere.text) ?? 0,
         date: DateTime.utc(_date.year, _date.month, _date.day),

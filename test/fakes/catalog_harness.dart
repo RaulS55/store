@@ -51,6 +51,7 @@ Lot testLot({
   String name = 'Lote test',
   double cost = 40000,
   int? quantity = 10,
+  double? weightKg,
   double? unitCost = 4000,
   double soldElsewhere = 0,
   DateTime? createdAt,
@@ -58,12 +59,14 @@ Lot testLot({
   DateTime? deletedAt,
 }) {
   final stamp = createdAt ?? DateTime.utc(2026, 9, 11);
+  final byWeight = weightKg != null && weightKg > 0;
   return Lot(
     id: id,
     name: name,
     cost: cost,
-    quantity: quantity,
-    unitCost: unitCost,
+    quantity: byWeight ? null : quantity,
+    weightKg: byWeight ? weightKg : null,
+    unitCost: byWeight ? cost / weightKg : unitCost,
     soldElsewhere: soldElsewhere,
     createdAt: stamp,
     updatedAt: updatedAt ?? stamp,

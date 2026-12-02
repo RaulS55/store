@@ -14,6 +14,7 @@ class Lot {
     this.name = '',
     required this.cost,
     this.quantity,
+    this.weightKg,
     this.unitCost,
     this.soldElsewhere = 0,
     this.date,
@@ -26,6 +27,7 @@ class Lot {
   final String name;
   final double cost;
   final int? quantity;
+  final double? weightKg;
   final double? unitCost;
   final double soldElsewhere;
   final DateTime? date;
@@ -34,6 +36,11 @@ class Lot {
   final DateTime? deletedAt;
 
   bool get isDeleted => deletedAt != null;
+
+  bool get byWeight {
+    final kilos = weightKg;
+    return kilos != null && kilos > 0;
+  }
 
   String get displayName {
     final trimmed = name.trim();
@@ -49,6 +56,7 @@ class Lot {
   String get dateLabel => formatLotDay(calendarDate);
 
   double? get derivedUnitCost {
+    if (byWeight) return cost / weightKg!;
     if (unitCost != null) return unitCost;
     final qty = quantity;
     if (qty == null || qty <= 0) return null;
@@ -59,12 +67,22 @@ class Lot {
     final data = coerceStringKeyMap(map);
     final record = SyncRecord.fromMap(id, data);
     final rawQuantity = data['quantity'] as num?;
-    final quantity = rawQuantity?.toInt();
+    final parsedQuantity = rawQuantity?.toInt();
+    final rawWeight = (data['weightKg'] as num?)?.toDouble();
+    final weightKg = rawWeight == null || !rawWeight.isFinite || rawWeight <= 0
+        ? null
+        : rawWeight;
+    final quantity = weightKg != null
+        ? null
+        : parsedQuantity == null || parsedQuantity <= 0
+        ? null
+        : parsedQuantity;
     return Lot(
       id: record.id,
       name: (data['name'] as String? ?? '').trim(),
       cost: (data['cost'] as num?)?.toDouble() ?? 0,
-      quantity: quantity == null || quantity <= 0 ? null : quantity,
+      quantity: quantity,
+      weightKg: weightKg,
       unitCost: (data['unitCost'] as num?)?.toDouble(),
       soldElsewhere: (data['soldElsewhere'] as num?)?.toDouble() ?? 0,
       date: parseOptionalMapDate(data['date']),
@@ -84,7 +102,8 @@ class Lot {
       ).toMap(),
       'name': name.trim(),
       'cost': cost,
-      'quantity': quantity,
+      'quantity': byWeight ? null : quantity,
+      if (byWeight) 'weightKg': weightKg,
       'unitCost': unitCost,
       'soldElsewhere': soldElsewhere,
       'date': date?.toUtc().toIso8601String(),
@@ -96,6 +115,7 @@ class Lot {
     String? name,
     double? cost,
     int? quantity,
+    double? weightKg,
     double? unitCost,
     double? soldElsewhere,
     DateTime? date,
@@ -108,6 +128,7 @@ class Lot {
       name: name ?? this.name,
       cost: cost ?? this.cost,
       quantity: quantity ?? this.quantity,
+      weightKg: weightKg ?? this.weightKg,
       unitCost: unitCost ?? this.unitCost,
       soldElsewhere: soldElsewhere ?? this.soldElsewhere,
       date: date ?? this.date,

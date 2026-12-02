@@ -61,6 +61,44 @@ void main() {
     },
   );
 
+  test('weight lot stores kilos and clears quantity', () {
+    final lot = Lot(
+      id: 'l1',
+      cost: 25000,
+      quantity: 8,
+      weightKg: 12.5,
+      createdAt: stamp,
+      updatedAt: stamp,
+    );
+    expect(lot.byWeight, isTrue);
+    expect(lot.derivedUnitCost, 2000);
+
+    final stored = Lot.fromMap(lot.id, lot.toMap());
+    expect(stored.byWeight, isTrue);
+    expect(stored.weightKg, 12.5);
+    expect(stored.quantity, isNull);
+    expect(stored.derivedUnitCost, 2000);
+    expect(stored.toMap()['weightKg'], 12.5);
+    expect(stored.toMap()['quantity'], isNull);
+  });
+
+  test('a lot saved without kilos stays measured in units', () {
+    final lot = Lot.fromMap('l1', {
+      'id': 'l1',
+      'name': 'Feria',
+      'cost': 8000,
+      'quantity': 4,
+      'createdAt': stamp.toIso8601String(),
+      'updatedAt': stamp.toIso8601String(),
+      'deletedAt': null,
+    });
+    expect(lot.byWeight, isFalse);
+    expect(lot.weightKg, isNull);
+    expect(lot.quantity, 4);
+    expect(lot.derivedUnitCost, 2000);
+    expect(lot.toMap().containsKey('weightKg'), isFalse);
+  });
+
   test('zero or missing quantity is stored as null', () {
     final lot = Lot.fromMap('l1', {
       'id': 'l1',

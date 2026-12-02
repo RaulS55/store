@@ -133,7 +133,7 @@ class LotDetailPage extends StatelessWidget {
                 ),
               ],
             ),
-            if (stats.sizes.length > 1) ...[
+            if (!lot.byWeight && stats.sizes.length > 1) ...[
               const SizedBox(height: 12),
               _SizeSection(
                 sizes: stats.sizes,
@@ -141,7 +141,7 @@ class LotDetailPage extends StatelessWidget {
                     showLotShareSheet(context, lot: lot, size: label),
               ),
             ],
-            if (stats.categories.length > 1) ...[
+            if (!lot.byWeight && stats.categories.length > 1) ...[
               const SizedBox(height: 12),
               _CategorySection(
                 categories: stats.categories,
@@ -156,7 +156,9 @@ class LotDetailPage extends StatelessWidget {
   }
 
   String _summary(Lot lot, LotStats stats) {
-    final quantity = lot.quantity == null
+    final quantity = lot.byWeight
+        ? '${KiloFormat.of(lot.weightKg!)} kg'
+        : lot.quantity == null
         ? 'Cantidad no cargada'
         : '${lot.quantity} unidades';
     final garments = stats.garmentUnits == 1
@@ -184,15 +186,22 @@ class _LotStats extends StatelessWidget {
       title: 'Prendas',
       icon: Icons.checkroom_outlined,
       children: [
-        _UnitBreakdown(stats: stats),
-        const SizedBox(height: 8),
-        _StatLine(
-          icon: Icons.checkroom_outlined,
-          label: 'Cantidad de unidades',
-          value: stats.garmentUnits == 1
-              ? '1 prenda'
-              : '${stats.garmentUnits} prendas',
-        ),
+        if (!lot.byWeight) ...[
+          _UnitBreakdown(stats: stats),
+          const SizedBox(height: 8),
+          _StatLine(
+            icon: Icons.checkroom_outlined,
+            label: 'Cantidad de unidades',
+            value: stats.garmentUnits == 1
+                ? '1 prenda'
+                : '${stats.garmentUnits} prendas',
+          ),
+        ] else
+          _StatLine(
+            icon: Icons.scale_outlined,
+            label: 'Kilos',
+            value: '${KiloFormat.of(lot.weightKg!)} kg',
+          ),
         _StatLine(
           icon: Icons.payments_outlined,
           label: 'Recaudación total',
@@ -206,13 +215,13 @@ class _LotStats extends StatelessWidget {
       children: [_CifrasBody(lot: lot, stats: stats)],
     );
 
-    final sizes = stats.sizes.length > 1
+    final sizes = !lot.byWeight && stats.sizes.length > 1
         ? _SizeSection(
             sizes: stats.sizes,
             onTap: (label) => showLotShareSheet(context, lot: lot, size: label),
           )
         : null;
-    final categories = stats.categories.length > 1
+    final categories = !lot.byWeight && stats.categories.length > 1
         ? _CategorySection(
             categories: stats.categories,
             onTap: (label) =>
@@ -723,7 +732,13 @@ class _CifrasBody extends StatelessWidget {
           percent: _expectedProfitPercent(stats.expectedProfit, lot.cost),
           valueColor: expectedProfitColor,
         ),
-        if (stats.unitPrice != null)
+        if (lot.byWeight && lot.derivedUnitCost != null)
+          _StatLine(
+            icon: Icons.sell_outlined,
+            label: 'Precio por kilo',
+            value: MoneyFormat.compact(lot.derivedUnitCost!),
+          )
+        else if (stats.unitPrice != null)
           _StatLine(
             icon: Icons.sell_outlined,
             label: 'Precio unitario',

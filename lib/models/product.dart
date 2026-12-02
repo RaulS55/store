@@ -666,6 +666,13 @@ Set<String> _onHandLotIds(Product product) {
   return ids;
 }
 
+double _readWeightKg(Map<String, dynamic> data) {
+  if (data['byWeight'] != true) return 0;
+  final raw = (data['weightKg'] as num?)?.toDouble() ?? 0;
+  if (!raw.isFinite || raw < 0) return 0;
+  return raw;
+}
+
 bool _stockUnchanged(Product previous, List<ProductVariant> nextVariants) {
   if (previous.variants.length != nextVariants.length) return false;
   for (final next in nextVariants) {
@@ -693,6 +700,9 @@ class Product {
     this.deletedAt,
     this.status = ProductStatus.activo,
     this.lotId = '',
+    this.byWeight = false,
+    this.weightKg = 0,
+    this.sizeRange = '',
   });
 
   final String id;
@@ -711,6 +721,9 @@ class Product {
   final DateTime? deletedAt;
   final ProductStatus status;
   final String lotId;
+  final bool byWeight;
+  final double weightKg;
+  final String sizeRange;
 
   bool get isDeleted => deletedAt != null;
 
@@ -893,10 +906,11 @@ class Product {
 
   int get stock => variants.fold(0, (sum, variant) => sum + variant.stock);
 
-  bool get isOutOfStock => stock <= 0;
+  bool get isOutOfStock => byWeight ? weightKg <= 0 : stock <= 0;
 
-  bool get isLowStock =>
-      stock <= lowStockThreshold || variants.any((v) => v.isLow);
+  bool get isLowStock => byWeight
+      ? weightKg <= 0
+      : stock <= lowStockThreshold || variants.any((v) => v.isLow);
 
   String get image => images.isEmpty ? '' : images.first;
 
@@ -1079,6 +1093,11 @@ class Product {
         data['status'] as String? ?? ProductStatus.activo.name,
       ),
       lotId: lotId,
+      byWeight: data['byWeight'] == true,
+      weightKg: _readWeightKg(data),
+      sizeRange: data['byWeight'] == true
+          ? (data['sizeRange'] as String? ?? '').trim()
+          : '',
     );
   }
 
@@ -1119,6 +1138,10 @@ class Product {
       'equivalentSizes': storedEquivalentSizes,
       'status': status.name,
       'lotId': persistedLotId,
+      if (byWeight) 'byWeight': true,
+      if (byWeight) 'weightKg': weightKg,
+      if (byWeight && sizeRange.trim().isNotEmpty)
+        'sizeRange': sizeRange.trim(),
     };
   }
 
@@ -1158,6 +1181,9 @@ class Product {
     DateTime? deletedAt,
     ProductStatus? status,
     String? lotId,
+    bool? byWeight,
+    double? weightKg,
+    String? sizeRange,
   }) {
     return Product(
       id: id ?? this.id,
@@ -1176,6 +1202,9 @@ class Product {
       deletedAt: deletedAt ?? this.deletedAt,
       status: status ?? this.status,
       lotId: lotId ?? this.lotId,
+      byWeight: byWeight ?? this.byWeight,
+      weightKg: weightKg ?? this.weightKg,
+      sizeRange: sizeRange ?? this.sizeRange,
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
+import '../../data/formatters.dart';
 import '../../data/product_share.dart';
 import '../../data/session_store.dart';
 import '../../models/product.dart';
@@ -115,7 +116,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final canDelete = canDeleteProduct(context);
     final canSeeLot = context.watch<SessionStore?>()?.canManageLots ?? false;
     final lotLines = <String>[
-      if (canSeeLot)
+      if (canSeeLot && product.byWeight && product.lotId.trim().isNotEmpty)
+        if (store.lotById(product.lotId) case final lot?)
+          '${lot.displayName} · ${KiloFormat.of(product.weightKg)} kg',
+      if (canSeeLot && !product.byWeight)
         for (final holding in product.lotHoldings)
           if (store.lotById(holding.lotId) case final lot?)
             '${lot.displayName} · ${holding.quantity}',
@@ -224,7 +228,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ),
-                        _TotalStock(stock: product.stock),
+                        _TotalStock(product: product),
                       ],
                     ),
                     Row(
@@ -256,23 +260,27 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     const SizedBox(height: 16),
                     ProductMetaChips(product: product),
                     ?lotSection,
-                    VariantPicker(
-                      product: product,
-                      selection: selection,
-                      onChanged: _onSelection,
-                      quantityFor: _quantityFor,
-                      onQuantityChanged: _setQuantity,
-                    ),
-                    if (product.showsSizeSummary) ...[
-                      const SizedBox(height: 12),
-                      ..._productSizeAttrs(product),
+                    if (product.byWeight)
+                      _WeightDetail(product: product)
+                    else ...[
+                      VariantPicker(
+                        product: product,
+                        selection: selection,
+                        onChanged: _onSelection,
+                        quantityFor: _quantityFor,
+                        onQuantityChanged: _setQuantity,
+                      ),
+                      if (product.showsSizeSummary) ...[
+                        const SizedBox(height: 12),
+                        ..._productSizeAttrs(product),
+                      ],
                     ],
                     const SizedBox(height: 16),
                   ],
                 ],
               ),
             ),
-            if (!wide)
+            if (!wide && !product.byWeight)
               SafeArea(
                 top: false,
                 child: Padding(
@@ -450,7 +458,7 @@ class _WideDetail extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              _TotalStock(stock: product.stock),
+              _TotalStock(product: product),
               const SizedBox(height: 8),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -484,26 +492,31 @@ class _WideDetail extends StatelessWidget {
                 lotSection!,
               ],
               const SizedBox(height: 16),
-              if (product.showsSizeSummary) ...[
-                ..._productSizeAttrs(product),
-                const SizedBox(height: 12),
-              ],
-              VariantPicker(
-                product: product,
-                selection: selection,
-                onChanged: onSelection,
-                quantityFor: quantityFor,
-                onQuantityChanged: onQuantityChanged,
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: canAdd ? onAdd : null,
-                  icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                  label: const Text('Agregar al pedido'),
+              if (product.byWeight)
+                _WeightDetail(product: product)
+              else ...[
+                if (product.showsSizeSummary) ...[
+                  ..._productSizeAttrs(product),
+                  const SizedBox(height: 12),
+                ],
+                VariantPicker(
+                  product: product,
+                  selection: selection,
+                  onChanged: onSelection,
+                  quantityFor: quantityFor,
+                  onQuantityChanged: onQuantityChanged,
                 ),
-              ),
+              ],
+              const SizedBox(height: 12),
+              if (!product.byWeight)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: canAdd ? onAdd : null,
+                    icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                    label: const Text('Agregar al pedido'),
+                  ),
+                ),
               TextButton(onPressed: onEdit, child: const Text('Editar prenda')),
               if (onDelete != null)
                 TextButton.icon(
@@ -550,23 +563,39 @@ class _LotSection extends StatelessWidget {
   }
 }
 
-class _TotalStock extends StatelessWidget {
-  const _TotalStock({required this.stock});
+class _WeightDetail extends StatelessWidget {
+  const _WeightDetail({required this.product});
 
-  final int stock;
+  final Product product;
 
   @override
   Widget build(BuildContext context) {
-    final out = stock <= 0;
-    final low = !out && stock <= Product.lowStockThreshold;
+    final range = product.sizeRange.trim();
+    if (range.isEmpty) return const SizedBox.shrink();
+    return _Attr('Talles', range, Icons.straighten);
+  }
+}
+
+class _TotalStock extends StatelessWidget {
+  const _TotalStock({required this.product});
+
+  final Product product;
+
+  @override
+  Widget build(BuildContext context) {
+    final out = product.isOutOfStock;
+    final low = !out && product.isLowStock;
     final color = out || low ? AppColors.stockLow : AppColors.stockOk;
+    final label = product.byWeight
+        ? (out ? 'Sin stock' : '${KiloFormat.of(product.weightKg)} kg')
+        : (out ? 'Sin stock' : '${product.stock} en stock');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         StockDot(low: out || low),
         const SizedBox(width: 8),
         Text(
-          out ? 'Sin stock' : '$stock en stock',
+          label,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             color: color,
             fontWeight: FontWeight.w800,

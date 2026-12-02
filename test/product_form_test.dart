@@ -544,6 +544,68 @@ void main() {
     expect(store.resolveLot('no existe'), isNull);
   });
 
+  test('lot suggestions do not mix weight and unit lots', () async {
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'l1', name: 'Lote feria'));
+    await store.upsertLot(
+      testLot(id: 'l2', name: 'Lote kilo', weightKg: 12.5, unitCost: null),
+    );
+
+    expect(store.lotSuggestions('', byWeight: false).map((lot) => lot.id), [
+      'l1',
+    ]);
+    expect(store.lotSuggestions('', byWeight: true).map((lot) => lot.id), [
+      'l2',
+    ]);
+    expect(store.resolveLot('Lote kilo', byWeight: false), isNull);
+    expect(store.resolveLot('Lote feria', byWeight: true), isNull);
+    expect(store.resolveLot('Lote kilo', byWeight: true)?.byWeight, isTrue);
+    expect(
+      store.lotSuggestions('').map((lot) => lot.id),
+      containsAll(['l1', 'l2']),
+    );
+  });
+
+  test('restocking a weight garment adds kilos on a weight lot', () async {
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'lu', name: 'Unidades'));
+    await store.upsertLot(
+      testLot(id: 'lk', name: 'Kilos', weightKg: 20, unitCost: null),
+    );
+    await store.upsertProduct(
+      Product(
+        id: 'p-kg',
+        name: 'Bulto',
+        sku: 'B-1',
+        brand: 'Test',
+        price: 1000,
+        images: const [],
+        variants: const [],
+        createdAt: DateTime.utc(2026, 9, 11),
+        updatedAt: DateTime.utc(2026, 9, 11),
+        byWeight: true,
+        weightKg: 4,
+        sizeRange: 'S - XXL',
+        lotId: 'lk',
+      ),
+    );
+
+    expect(
+      await store.restockWeight(productId: 'p-kg', addKg: 1.5, lotId: 'lu'),
+      isFalse,
+    );
+    expect(store.productById('p-kg')!.weightKg, 4);
+    expect(
+      await store.restockWeight(productId: 'p-kg', addKg: 1.5, lotId: 'lk'),
+      isTrue,
+    );
+    expect(store.productById('p-kg')!.weightKg, 5.5);
+    expect(store.productById('p-kg')!.lotId, 'lk');
+    expect(store.productById('p-kg')!.sizeRange, 'S - XXL');
+  });
+
   testWidgets('owner can assign a lot on the product form', (tester) async {
     _setTallView(tester);
     final store = AppStore();

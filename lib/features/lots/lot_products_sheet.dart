@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
+import '../../data/formatters.dart';
 import '../../models/lot.dart';
 import '../../models/lot_stats.dart';
 import '../../models/product.dart';
@@ -97,6 +98,16 @@ class _LotProductsSheet extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final product = products[index];
                       final units = product.unitsInLot(lotId);
+                      final subtitle =
+                          product.byWeight && product.lotId.trim() == lotId
+                          ? product.weightKg <= 0
+                                ? 'Sin stock en este lote'
+                                : '${KiloFormat.of(product.weightKg)} kg en este lote'
+                          : units == 0
+                          ? 'Sin stock en este lote'
+                          : units == 1
+                          ? '1 en este lote'
+                          : '$units en este lote';
                       return ListTile(
                         key: ValueKey('lot-product-${product.id}'),
                         leading: SizedBox(
@@ -114,13 +125,7 @@ class _LotProductsSheet extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        subtitle: Text(
-                          units == 0
-                              ? 'Sin stock en este lote'
-                              : units == 1
-                              ? '1 en este lote'
-                              : '$units en este lote',
-                        ),
+                        subtitle: Text(subtitle),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => onOpen(product.id),
                       );

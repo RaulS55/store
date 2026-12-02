@@ -45,6 +45,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
   ApparelAudience? _audience;
   String _lotQuery = '';
   String? _lotId;
+  var _byWeight = false;
+  late final TextEditingController _weight;
+  late final TextEditingController _sizeRange;
   final List<_ProductImageDraft> _images = [];
   String? _error;
   late final String _productId;
@@ -75,6 +78,13 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final existingLot = store.lotById(existing?.lotId ?? '');
     _lotQuery = existingLot?.displayName ?? '';
     _lotId = existingLot?.id;
+    _byWeight = existing?.byWeight ?? false;
+    _weight = TextEditingController(
+      text: existing != null && existing.byWeight
+          ? KiloFormat.of(existing.weightKg)
+          : '',
+    );
+    _sizeRange = TextEditingController(text: existing?.sizeRange ?? '');
     _draft = VariantDraft(
       sizes: existing?.sizes,
       colors: existing?.colors,
@@ -95,6 +105,8 @@ class _ProductFormPageState extends State<ProductFormPage> {
     _sku.dispose();
     _price.dispose();
     _salePrice.dispose();
+    _weight.dispose();
+    _sizeRange.dispose();
     super.dispose();
   }
 
@@ -168,13 +180,40 @@ class _ProductFormPageState extends State<ProductFormPage> {
       setState(() => _error = 'Este SKU ya está en uso');
       return;
     }
-    if (_draft.variants.isEmpty) {
+    if (!_byWeight && _draft.variants.isEmpty) {
       setState(() => _error = 'Agregá al menos una variante talle × color.');
+      return;
+    }
+    final kilos = _byWeight ? KiloFormat.parse(_weight.text) : null;
+    if (_byWeight && kilos == null) {
+      setState(() => _error = 'Ingresá los kilos');
       return;
     }
     final existing = widget.id == null ? null : store.productById(widget.id!);
     final now = DateTime.now().toUtc();
     final canAssignLot = context.read<SessionStore?>()?.canManageLots ?? false;
+    if (_byWeight) {
+      final chosen = canAssignLot ? _chosenLotId(store) : null;
+      if (canAssignLot && _lotQuery.trim().isNotEmpty && chosen == null) {
+        setState(() => _error = 'Elegí un lote por kilo');
+        return;
+      }
+      if (chosen != null && store.lotById(chosen)?.byWeight != true) {
+        setState(() => _error = 'Elegí un lote por kilo');
+        return;
+      }
+      await _saveProduct(
+        store: store,
+        existing: existing,
+        now: now,
+        variants: const [],
+        lotId: canAssignLot ? (chosen ?? '') : (existing?.lotId ?? ''),
+        byWeight: true,
+        weightKg: kilos!,
+        sizeRange: _sizeRange.text.trim(),
+      );
+      return;
+    }
     final assignment = Product.assignLots(
       previous: existing,
       variants: List.of(_draft.variants),
@@ -194,6 +233,27 @@ class _ProductFormPageState extends State<ProductFormPage> {
       setState(() => _error = 'Elegí el lote de las unidades nuevas');
       return;
     }
+    await _saveProduct(
+      store: store,
+      existing: existing,
+      now: now,
+      variants: assignment.variants,
+      lotId: assignment.lotId,
+      movedFromLotId: assignment.movedFromLotId,
+    );
+  }
+
+  Future<void> _saveProduct({
+    required AppStore store,
+    required Product? existing,
+    required DateTime now,
+    required List<ProductVariant> variants,
+    required String lotId,
+    String? movedFromLotId,
+    bool byWeight = false,
+    double weightKg = 0,
+    String sizeRange = '',
+  }) async {
     setState(() => _saving = true);
     try {
       await Future.wait([
@@ -212,22 +272,25 @@ class _ProductFormPageState extends State<ProductFormPage> {
       final product = Product(
         id: _productId,
         name: _name.text.trim(),
-        sku: sku,
+        sku: _sku.text.trim(),
         category: store.resolveCategory(_categoryQuery),
         audience: _audience,
         brand: store.resolveBrand(_brandQuery),
         price: MoneyFormat.parse(_price.text)!,
         salePrice: _onSale ? MoneyFormat.parse(_salePrice.text) : null,
         images: urls,
-        variants: assignment.variants,
-        equivalentSizes: _draft.storedEquivalentSizes,
+        variants: variants,
+        equivalentSizes: byWeight ? const {} : _draft.storedEquivalentSizes,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         deletedAt: existing?.deletedAt,
-        lotId: assignment.lotId,
+        lotId: lotId,
+        byWeight: byWeight,
+        weightKg: weightKg,
+        sizeRange: sizeRange,
       );
       await store.upsertProduct(product);
-      final fromLot = assignment.movedFromLotId;
+      final fromLot = movedFromLotId;
       if (fromLot != null && fromLot != product.lotId) {
         await store.replaceOpenLot(
           productId: product.id,
@@ -304,6 +367,79 @@ class _ProductFormPageState extends State<ProductFormPage> {
     );
   }
 
+  Widget _stockEditor({required bool wide}) {
+    final locked = isEditing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<bool>(
+          key: const ValueKey('product-measure'),
+          segments: const [
+            ButtonSegment(value: false, label: Text('Por unidades')),
+            ButtonSegment(value: true, label: Text('Por kilo')),
+          ],
+          selected: {_byWeight},
+          onSelectionChanged: locked
+              ? null
+              : (selection) {
+                  final next = selection.first;
+                  if (next == _byWeight) return;
+                  setState(() {
+                    _byWeight = next;
+                    _lotId = null;
+                    _lotQuery = '';
+                  });
+                },
+        ),
+        if (locked) ...[
+          const SizedBox(height: 8),
+          Text(
+            'El modo de esta prenda no se puede cambiar.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (_byWeight) ...[
+          TextFormField(
+            key: const ValueKey('product-weight'),
+            controller: _weight,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [KiloFormat.inputFormatter],
+            decoration: const InputDecoration(
+              labelText: 'Kilos',
+              hintText: 'Ej. 12,5',
+            ),
+            validator: (value) {
+              if (!_byWeight) return null;
+              if (KiloFormat.parse(value ?? '') == null) {
+                return 'Ingresá los kilos';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const ValueKey('product-size-range'),
+            controller: _sizeRange,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              labelText: 'Rango de talles (opcional)',
+              hintText: 'Ej. S - XXL',
+            ),
+          ),
+        ] else
+          VariantEditor(
+            draft: _draft,
+            wide: wide,
+            baseSku: _sku.text.trim(),
+            onChanged: () => setState(() {}),
+          ),
+      ],
+    );
+  }
+
   Widget _imagesEditor({required bool wide}) {
     return _ImagesEditor(
       images: _images,
@@ -332,12 +468,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
         const SizedBox(height: 20),
         ..._fields(),
         const SizedBox(height: 8),
-        VariantEditor(
-          draft: _draft,
-          wide: false,
-          baseSku: _sku.text.trim(),
-          onChanged: () => setState(() {}),
-        ),
+        _stockEditor(wide: false),
         const SizedBox(height: 20),
         FilledButton.icon(
           key: const ValueKey('save-product'),
@@ -369,12 +500,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
           ],
         ),
         const SizedBox(height: 24),
-        VariantEditor(
-          draft: _draft,
-          wide: true,
-          baseSku: _sku.text.trim(),
-          onChanged: () => setState(() {}),
-        ),
+        _stockEditor(wide: true),
         const SizedBox(height: 20),
         Align(
           alignment: Alignment.centerRight,
@@ -555,10 +681,14 @@ class _ProductFormPageState extends State<ProductFormPage> {
         _LabeledField(
           label: 'Lote',
           child: Autocomplete<Lot>(
+            key: ValueKey('product-lot-field-$_byWeight'),
             initialValue: TextEditingValue(text: _lotQuery),
             displayStringForOption: (lot) => lot.displayName,
             optionsBuilder: (value) {
-              return context.read<AppStore>().lotSuggestions(value.text);
+              return context.read<AppStore>().lotSuggestions(
+                value.text,
+                byWeight: _byWeight,
+              );
             },
             onSelected: (lot) {
               _lotQuery = lot.displayName;
@@ -571,7 +701,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
                 focusNode: focusNode,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  hintText: isEditing
+                  hintText: _byWeight
+                      ? 'Opcional. Solo lotes por kilo'
+                      : isEditing
                       ? 'Opcional. Si no cambiás cantidades, reemplaza el lote actual'
                       : 'Opcional. Ej. Lote feria',
                 ),
@@ -582,7 +714,17 @@ class _ProductFormPageState extends State<ProductFormPage> {
             },
           ),
         ),
-        if (isEditing)
+        if (isEditing && _byWeight)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Si elegís otro lote por kilo, todo el peso pasa a ese lote.',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
+            ),
+          ),
+        if (isEditing && !_byWeight)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
@@ -639,10 +781,11 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final store = context.read<AppStore>();
     final selected = _lotId == null ? null : store.lotById(_lotId!);
     if (selected != null &&
+        selected.byWeight == _byWeight &&
         selected.displayName.toLowerCase() == value.trim().toLowerCase()) {
       return;
     }
-    _lotId = store.resolveLot(value)?.id;
+    _lotId = store.resolveLot(value, byWeight: _byWeight)?.id;
   }
 
   String? _chosenLotId(AppStore store) {
@@ -650,18 +793,20 @@ class _ProductFormPageState extends State<ProductFormPage> {
     if (query.isEmpty) return null;
     final selected = _lotId == null ? null : store.lotById(_lotId!);
     if (selected != null &&
+        selected.byWeight == _byWeight &&
         (selected.displayName.toLowerCase() == query.toLowerCase() ||
             (selected.name.trim().isNotEmpty &&
                 selected.name.trim().toLowerCase() == query.toLowerCase()))) {
       return selected.id;
     }
-    return store.resolveLot(query)?.id;
+    return store.resolveLot(query, byWeight: _byWeight)?.id;
   }
 
   String? _lotValidator(String? value) {
     if (value == null || value.trim().isEmpty) return null;
-    if (context.read<AppStore>().resolveLot(value) == null) {
-      return 'Elegí un lote de la lista';
+    if (context.read<AppStore>().resolveLot(value, byWeight: _byWeight) ==
+        null) {
+      return _byWeight ? 'Elegí un lote por kilo' : 'Elegí un lote de la lista';
     }
     return null;
   }

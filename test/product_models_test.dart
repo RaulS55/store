@@ -461,6 +461,41 @@ void main() {
     expect(product.lotId, 'l1');
     expect(product.hasLot, isTrue);
     expect(product.toMap()['lotId'], 'l1');
+    expect(product.byWeight, isFalse);
+    expect(product.weightKg, 0);
+    expect(product.sizeRange, isEmpty);
+    expect(product.toMap().containsKey('byWeight'), isFalse);
+  });
+
+  test('a weight garment stores kilos and an optional size range', () {
+    final product = Product(
+      id: 'p1',
+      name: 'Bulto',
+      sku: 'B-1',
+      brand: 'Test',
+      price: 10000,
+      images: const [],
+      variants: const [],
+      createdAt: stamp,
+      updatedAt: stamp,
+      byWeight: true,
+      weightKg: 12.5,
+      sizeRange: ' S - XXL ',
+      lotId: 'lk',
+    );
+    final stored = Product.fromMap(product.id, {
+      ...product.toMap(),
+      'sizeRange': ' S - XXL ',
+    });
+    expect(stored.byWeight, isTrue);
+    expect(stored.weightKg, 12.5);
+    expect(stored.sizeRange, 'S - XXL');
+    expect(stored.variants, isEmpty);
+    expect(stored.lotId, 'lk');
+    expect(stored.isOutOfStock, isFalse);
+    expect(stored.toMap()['byWeight'], isTrue);
+    expect(stored.toMap()['weightKg'], 12.5);
+    expect(stored.toMap()['sizeRange'], 'S - XXL');
   });
 
   test('sale price counts only as a discount and round-trips', () {

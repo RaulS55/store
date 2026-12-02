@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
+import '../../data/formatters.dart';
 import '../../models/product.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/offer_price.dart';
@@ -129,29 +130,43 @@ class ProductTable extends StatelessWidget {
                               : product.audienceLabel,
                         ),
                       ),
-                      DataCell(Text(product.sizeLabel)),
-                      DataCell(Text(product.equivalentSizeLabel)),
                       DataCell(
-                        Row(
-                          children: [
-                            for (final color in product.colors.take(4))
-                              if (!color.isCustom)
-                                Container(
-                                  width: 10,
-                                  height: 10,
-                                  margin: const EdgeInsets.only(right: 4),
-                                  decoration: BoxDecoration(
-                                    color: color.color,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: AppColors.lightBorder,
-                                    ),
-                                  ),
-                                ),
-                            const SizedBox(width: 4),
-                            Text(product.colorLabel),
-                          ],
+                        Text(
+                          product.byWeight
+                              ? (product.sizeRange.trim().isEmpty
+                                    ? '—'
+                                    : product.sizeRange.trim())
+                              : product.sizeLabel,
                         ),
+                      ),
+                      DataCell(
+                        Text(
+                          product.byWeight ? '—' : product.equivalentSizeLabel,
+                        ),
+                      ),
+                      DataCell(
+                        product.byWeight
+                            ? const Text('—')
+                            : Row(
+                                children: [
+                                  for (final color in product.colors.take(4))
+                                    if (!color.isCustom)
+                                      Container(
+                                        width: 10,
+                                        height: 10,
+                                        margin: const EdgeInsets.only(right: 4),
+                                        decoration: BoxDecoration(
+                                          color: color.color,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: AppColors.lightBorder,
+                                          ),
+                                        ),
+                                      ),
+                                  const SizedBox(width: 4),
+                                  Text(product.colorLabel),
+                                ],
+                              ),
                       ),
                       DataCell(
                         Text(
@@ -257,6 +272,14 @@ class _StockColumnText extends StatelessWidget {
           : null,
       fontWeight: FontWeight.w600,
     );
+    if (product.byWeight) {
+      return Text(
+        product.weightKg <= 0
+            ? 'Sin stock'
+            : '${KiloFormat.of(product.weightKg)} kg',
+        style: style,
+      );
+    }
     if (product.isOutOfStock) {
       return Text('Sin stock', style: style);
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
+import '../../data/formatters.dart';
 import '../../models/lot.dart';
 import '../../models/product.dart';
 import '../../theme/tokens.dart';
@@ -27,9 +28,16 @@ class _RestockSheet extends StatefulWidget {
 
 class _RestockSheetState extends State<_RestockSheet> {
   final _adds = <String, int>{};
+  final _weight = TextEditingController();
   String _lotQuery = '';
   String? _error;
   var _saving = false;
+
+  @override
+  void dispose() {
+    _weight.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +49,7 @@ class _RestockSheetState extends State<_RestockSheet> {
         child: Text('No encontramos esta prenda.'),
       );
     }
+    if (product.byWeight) return _weightBody(store, product);
     final variants = [...product.variants]..sort(ProductVariant.compare);
 
     return Padding(
@@ -73,7 +82,8 @@ class _RestockSheetState extends State<_RestockSheet> {
             const SizedBox(height: 6),
             Autocomplete<Lot>(
               displayStringForOption: (lot) => lot.displayName,
-              optionsBuilder: (value) => store.lotSuggestions(value.text),
+              optionsBuilder: (value) =>
+                  store.lotSuggestions(value.text, byWeight: false),
               onSelected: (lot) => _lotQuery = lot.displayName,
               fieldViewBuilder:
                   (context, controller, focusNode, onFieldSubmitted) {
@@ -141,7 +151,7 @@ class _RestockSheetState extends State<_RestockSheet> {
     final query = _lotQuery.trim();
     String? lotId;
     if (query.isNotEmpty) {
-      final lot = store.resolveLot(query);
+      final lot = store.resolveLot(query, byWeight: false);
       if (lot == null) {
         setState(() => _error = 'Elegí un lote de la lista');
         return;
@@ -164,6 +174,123 @@ class _RestockSheetState extends State<_RestockSheet> {
       productId: product.id,
       lotId: lotId,
       quantities: quantities,
+    );
+    if (!mounted) return;
+    if (!saved) {
+      setState(() {
+        _saving = false;
+        _error = 'No se pudo reponer el stock.';
+      });
+      return;
+    }
+    Navigator.of(context).pop();
+    AppSnackBar.show(context, content: const Text('Stock repuesto'));
+  }
+
+  Widget _weightBody(AppStore store, Product product) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Reponer stock',
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Sumá kilos. Si elegís otro lote por kilo, todo el peso pasa a ese lote.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Lote por kilo (opcional)',
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const SizedBox(height: 6),
+          Autocomplete<Lot>(
+            displayStringForOption: (lot) => lot.displayName,
+            optionsBuilder: (value) =>
+                store.lotSuggestions(value.text, byWeight: true),
+            onSelected: (lot) => _lotQuery = lot.displayName,
+            fieldViewBuilder:
+                (context, controller, focusNode, onFieldSubmitted) {
+                  return TextFormField(
+                    key: const ValueKey('restock-lot'),
+                    controller: controller,
+                    focusNode: focusNode,
+                    decoration: const InputDecoration(
+                      hintText: 'Opcional. Solo lotes por kilo',
+                    ),
+                    onChanged: (value) => _lotQuery = value,
+                    onFieldSubmitted: (_) => onFieldSubmitted(),
+                  );
+                },
+          ),
+          const SizedBox(height: 16),
+          Text(
+            product.weightKg <= 0
+                ? 'Sin kilos cargados'
+                : '${KiloFormat.of(product.weightKg)} kg en stock',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('restock-weight'),
+            controller: _weight,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [KiloFormat.inputFormatter],
+            decoration: const InputDecoration(
+              labelText: 'Kilos a sumar',
+              hintText: 'Ej. 2,5',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: AppColors.stockLow)),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(
+            key: const ValueKey('confirm-restock'),
+            onPressed: _saving ? null : () => _saveWeight(store, product),
+            child: Text(_saving ? 'Guardando…' : 'Reponer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveWeight(AppStore store, Product product) async {
+    final add = KiloFormat.parse(_weight.text);
+    if (add == null) {
+      setState(() => _error = 'Indicá cuántos kilos sumar');
+      return;
+    }
+    final query = _lotQuery.trim();
+    String? lotId;
+    if (query.isNotEmpty) {
+      final lot = store.resolveLot(query, byWeight: true);
+      if (lot == null) {
+        setState(() => _error = 'Elegí un lote por kilo');
+        return;
+      }
+      lotId = lot.id;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final saved = await store.restockWeight(
+      productId: product.id,
+      addKg: add,
+      lotId: lotId,
     );
     if (!mounted) return;
     if (!saved) {

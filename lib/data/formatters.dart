@@ -51,6 +51,42 @@ class MoneyFormat {
   }
 }
 
+class KiloFormat {
+  static String of(double value) {
+    if (!value.isFinite || value <= 0) return '';
+    if (value == value.roundToDouble()) return value.toInt().toString();
+    return NumberFormat('0.###', 'es_AR').format(value);
+  }
+
+  static double? parse(String raw) {
+    var text = raw
+        .trim()
+        .toLowerCase()
+        .replaceAll('kg', '')
+        .replaceAll(' ', '');
+    if (text.isEmpty) return null;
+    if (text.contains(',') && text.contains('.')) {
+      text = text.replaceAll('.', '').replaceAll(',', '.');
+    } else if (text.contains(',')) {
+      text = text.replaceAll(',', '.');
+    }
+    final value = double.tryParse(text);
+    if (value == null || !value.isFinite || value <= 0) return null;
+    return value;
+  }
+
+  static final TextInputFormatter inputFormatter =
+      TextInputFormatter.withFunction((oldValue, newValue) {
+        final text = newValue.text.replaceAll('.', ',');
+        if (text.isEmpty) return const TextEditingValue();
+        if (!RegExp(r'^\d+(,\d{0,3})?$').hasMatch(text)) return oldValue;
+        return TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      });
+}
+
 class PercentFormat {
   static String of(double value) {
     if (value == value.roundToDouble()) {
