@@ -25,8 +25,11 @@ void main() {
       expect(stats.unitPrice, isNull);
       expect(stats.soldValue, 0);
       expect(stats.reservedValue, 0);
+      expect(stats.availableValue, 0);
+      expect(stats.soldInAppValue, 0);
       expect(stats.expectedValue, 0);
       expect(stats.recoveryRemainingPercent, 100);
+      expect(stats.recoveredPercent, 0);
       expect(stats.currentProfit, 0);
       expect(stats.expectedProfit, 0);
     },
@@ -43,7 +46,11 @@ void main() {
     expect(stats.garmentUnits, 8);
     expect(stats.availableUnits, 8);
     expect(stats.unitPrice, 4000);
+    expect(stats.categories, hasLength(1));
+    expect(stats.categories.single.category, 'Remeras');
+    expect(stats.categories.single.available, 8);
     expect(stats.expectedValue, 120000);
+    expect(stats.availableValue, 120000);
     expect(stats.soldValue, 0);
     expect(stats.recoveryRemainingPercent, 100);
     expect(stats.currentProfit, 0);
@@ -73,8 +80,11 @@ void main() {
       expect(stats.reservedUnits, 0);
       expect(stats.garmentUnits, 8);
       expect(stats.soldValue, 15000);
+      expect(stats.soldInAppValue, 15000);
+      expect(stats.availableValue, 105000);
       expect(stats.expectedValue, 120000);
       expect(stats.recoveryRemainingPercent, 62.5);
+      expect(stats.recoveredPercent, 37.5);
       expect(stats.currentProfit, 0);
       expect(stats.expectedProfit, 80000);
     },
@@ -97,7 +107,9 @@ void main() {
     expect(stats.soldUnits, 0);
     expect(stats.garmentUnits, 8);
     expect(stats.reservedValue, 30000);
+    expect(stats.availableValue, 90000);
     expect(stats.soldValue, 0);
+    expect(stats.soldInAppValue, 0);
     expect(stats.expectedValue, 120000);
     expect(stats.recoveryRemainingPercent, 100);
     expect(stats.currentProfit, 0);
@@ -318,9 +330,7 @@ void main() {
       lotId: 'l1',
       createdAt: stamp,
       updatedAt: stamp,
-      variants: const [
-        ProductVariant(size: 'S', color: 'Negro', stock: 1),
-      ],
+      variants: const [ProductVariant(size: 'S', color: 'Negro', stock: 1)],
     );
     final open = DraftOrder(
       id: 'open',
@@ -436,5 +446,41 @@ void main() {
     expect(other.sizes[2].available, 5);
     expect(other.sizes[2].sold, 0);
     expect(other.sizes[2].reserved, 0);
+  });
+
+  test('category counts group every unit of the lot', () {
+    final stats = computeLotStats(
+      lot: testLot(id: 'l1', cost: 40000, quantity: 10, unitCost: 4000),
+      products: [
+        testProduct(
+          id: 'p1',
+          lotId: 'l1',
+          stock: 3,
+          category: ApparelCategory.remeras,
+        ),
+        testProduct(
+          id: 'p2',
+          name: 'Pantalón',
+          sku: 'P-1',
+          lotId: 'l1',
+          stock: 2,
+          category: ApparelCategory.pantalones,
+        ),
+      ],
+      openOrders: const [],
+      closedOrders: const [],
+    );
+    expect(stats.categories.map((item) => item.category), [
+      'Pantalones',
+      'Remeras',
+    ]);
+    expect(stats.categories[0].available, 2);
+    expect(stats.categories[0].total, 2);
+    expect(stats.categories[1].available, 3);
+    expect(stats.categories[1].total, 3);
+    expect(
+      stats.categories.fold<int>(0, (sum, item) => sum + item.total),
+      stats.garmentUnits,
+    );
   });
 }

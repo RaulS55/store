@@ -15,17 +15,13 @@ class ProductPhoneGallery extends StatelessWidget {
     required this.images,
     required this.index,
     required this.onIndex,
-    this.thumbRailForSingle = false,
   });
 
   final List<String> images;
   final int index;
   final ValueChanged<int> onIndex;
 
-  /// Con una sola foto el ancho queda completo, salvo que esto sea true.
-  final bool thumbRailForSingle;
-
-  bool get _showRail => images.length > 1 || thumbRailForSingle;
+  bool get _showRail => images.length > 1;
 
   @override
   Widget build(BuildContext context) {

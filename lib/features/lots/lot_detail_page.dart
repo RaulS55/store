@@ -113,7 +113,7 @@ class LotDetailPage extends StatelessWidget {
           const SizedBox(height: 12),
           if (showStats)
             _LotStats(lot: lot, stats: stats, wide: wide)
-          else
+          else ...[
             _Section(
               title: 'Prendas',
               icon: Icons.checkroom_outlined,
@@ -124,12 +124,17 @@ class LotDetailPage extends StatelessWidget {
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: AppColors.slate),
                 ),
-                if (stats.sizes.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  LotSizeCounts(sizes: stats.sizes),
-                ],
               ],
             ),
+            if (stats.sizes.length > 1) ...[
+              const SizedBox(height: 12),
+              _SizeSection(sizes: stats.sizes),
+            ],
+            if (stats.categories.length > 1) ...[
+              const SizedBox(height: 12),
+              _CategorySection(categories: stats.categories),
+            ],
+          ],
         ],
       ),
     );
@@ -155,46 +160,24 @@ class _LotStats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final recoveredPercent = (100 - stats.recoveryRemainingPercent)
-        .clamp(0, 100)
-        .toDouble();
+    final recoveredPercent = stats.recoveredPercent;
     final recovery = _RecoveryCard(percent: recoveredPercent);
     final garments = _Section(
       title: 'Prendas',
       icon: Icons.checkroom_outlined,
       children: [
-        _GarmentBar(
-          sold: stats.soldUnits,
-          reserved: stats.reservedUnits,
-          available: stats.availableUnits,
-        ),
+        _UnitBreakdown(stats: stats),
         const SizedBox(height: 8),
         _StatLine(
-          icon: Icons.sell_outlined,
-          iconColor: AppColors.stockOk,
-          label: 'Vendidas',
-          value: '${stats.soldUnits}',
+          icon: Icons.checkroom_outlined,
+          label: 'Total en cantidad',
+          value: stats.garmentUnits == 1
+              ? '1 prenda'
+              : '${stats.garmentUnits} prendas',
         ),
-        _StatLine(
-          icon: Icons.inventory_2_outlined,
-          iconColor: AppColors.terracotta,
-          label: 'Sin vender',
-          value: '${stats.availableUnits}',
-        ),
-        _StatLine(
-          icon: Icons.bookmark_outline,
-          iconColor: AppColors.warning,
-          label: 'Reservadas',
-          value: '${stats.reservedUnits}',
-        ),
-        if (stats.sizes.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          LotSizeCounts(sizes: stats.sizes),
-          const SizedBox(height: 8),
-        ],
         _StatLine(
           icon: Icons.payments_outlined,
-          label: 'Cantidad en prendas',
+          label: 'Total en costo',
           value: MoneyFormat.compact(stats.garmentValue),
         ),
       ],
@@ -254,12 +237,20 @@ class _LotStats extends StatelessWidget {
       ],
     );
 
+    final sizes = stats.sizes.length > 1
+        ? _SizeSection(sizes: stats.sizes)
+        : null;
+    final categories = stats.categories.length > 1
+        ? _CategorySection(categories: stats.categories)
+        : null;
     if (!wide) {
       return Column(
         children: [
           recovery,
           const SizedBox(height: 12),
           garments,
+          if (sizes != null) ...[const SizedBox(height: 12), sizes],
+          if (categories != null) ...[const SizedBox(height: 12), categories],
           const SizedBox(height: 12),
           money,
         ],
@@ -275,8 +266,68 @@ class _LotStats extends StatelessWidget {
             Expanded(child: garments),
           ],
         ),
+        if (sizes != null) ...[const SizedBox(height: 12), sizes],
+        if (categories != null) ...[const SizedBox(height: 12), categories],
         const SizedBox(height: 12),
         money,
+      ],
+    );
+  }
+}
+
+class _SizeSection extends StatelessWidget {
+  const _SizeSection({required this.sizes});
+
+  final List<LotSizeCount> sizes;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Section(
+      title: 'Talles',
+      icon: Icons.straighten,
+      children: [
+        LotShareTable(
+          column: 'Talle',
+          tableKey: const ValueKey('lot-size-table'),
+          rows: [
+            for (final size in sizes)
+              LotShareRow(
+                label: size.label,
+                available: size.available,
+                reserved: size.reserved,
+                sold: size.sold,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _CategorySection extends StatelessWidget {
+  const _CategorySection({required this.categories});
+
+  final List<LotCategoryCount> categories;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Section(
+      title: 'Categorías',
+      icon: Icons.category_outlined,
+      children: [
+        LotShareTable(
+          column: 'Categoría',
+          tableKey: const ValueKey('lot-category-table'),
+          rows: [
+            for (final category in categories)
+              LotShareRow(
+                label: category.category,
+                available: category.available,
+                reserved: category.reserved,
+                sold: category.sold,
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -392,8 +443,67 @@ class _RecoveryRingPainter extends CustomPainter {
   }
 }
 
-class _GarmentBar extends StatelessWidget {
-  const _GarmentBar({
+class _UnitBreakdown extends StatelessWidget {
+  const _UnitBreakdown({required this.stats});
+
+  final LotStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = stats.soldUnits + stats.reservedUnits + stats.availableUnits;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ShareBar(
+          sold: stats.soldUnits,
+          reserved: stats.reservedUnits,
+          available: stats.availableUnits,
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _ShareState(
+                color: AppColors.stockOk,
+                label: 'Vendidas',
+                units: stats.soldUnits,
+                percent: _share(stats.soldUnits, total),
+                money: stats.soldInAppValue,
+              ),
+            ),
+            Expanded(
+              child: _ShareState(
+                color: AppColors.warning,
+                label: 'Reservadas',
+                units: stats.reservedUnits,
+                percent: _share(stats.reservedUnits, total),
+                money: stats.reservedValue,
+              ),
+            ),
+            Expanded(
+              child: _ShareState(
+                color: AppColors.terracotta,
+                label: 'Sin vender',
+                units: stats.availableUnits,
+                percent: _share(stats.availableUnits, total),
+                money: stats.availableValue,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  double _share(int units, int total) {
+    if (total <= 0) return 0;
+    return units / total * 100;
+  }
+}
+
+class _ShareBar extends StatelessWidget {
+  const _ShareBar({
     required this.sold,
     required this.reserved,
     required this.available,
@@ -408,32 +518,94 @@ class _GarmentBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final total = sold + reserved + available;
     final track = isDark ? AppColors.darkMuted : AppColors.lightMuted;
+    final segments = <Widget>[
+      if (sold > 0)
+        Expanded(
+          flex: sold,
+          child: const ColoredBox(color: AppColors.stockOk),
+        ),
+      if (reserved > 0)
+        Expanded(
+          flex: reserved,
+          child: const ColoredBox(color: AppColors.warning),
+        ),
+      if (available > 0)
+        Expanded(
+          flex: available,
+          child: const ColoredBox(color: AppColors.terracotta),
+        ),
+    ];
     return ClipRRect(
+      key: const ValueKey('lot-share-bar'),
       borderRadius: BorderRadius.circular(AppRadii.pill),
       child: SizedBox(
         height: 12,
         child: total == 0
             ? ColoredBox(color: track)
             : Row(
-                children: [
-                  if (sold > 0)
-                    Expanded(
-                      flex: sold,
-                      child: const ColoredBox(color: AppColors.stockOk),
-                    ),
-                  if (reserved > 0)
-                    Expanded(
-                      flex: reserved,
-                      child: const ColoredBox(color: AppColors.warning),
-                    ),
-                  if (available > 0)
-                    Expanded(
-                      flex: available,
-                      child: const ColoredBox(color: AppColors.terracotta),
-                    ),
-                ],
+                key: const ValueKey('lot-share-bar-row'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: segments,
               ),
       ),
+    );
+  }
+}
+
+class _ShareState extends StatelessWidget {
+  const _ShareState({
+    required this.color,
+    required this.label,
+    required this.units,
+    required this.percent,
+    required this.money,
+  });
+
+  final Color color;
+  final String label;
+  final int units;
+  final double percent;
+  final double money;
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = Theme.of(context).textTheme.bodySmall;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text('$units', style: detail?.copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          '${PercentFormat.of(percent)}%',
+          style: detail?.copyWith(color: AppColors.slate),
+        ),
+        Text(
+          MoneyFormat.compact(money),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: detail?.copyWith(color: color, fontWeight: FontWeight.w700),
+        ),
+      ],
     );
   }
 }

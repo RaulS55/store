@@ -213,7 +213,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       images: images,
                       index: _index,
                       onIndex: (i) => setState(() => _index = i),
-                      thumbRailForSingle: true,
                     ),
                     const SizedBox(height: 16),
                     Row(
@@ -393,40 +392,42 @@ class _WideDetail extends StatelessWidget {
                 onIndex: onIndex,
                 aspectRatio: 1,
               ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 72,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: images.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) {
-                    final selected = i == index;
-                    return InkWell(
-                      key: ValueKey('product-gallery-thumb-$i'),
-                      onTap: () => onIndex(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        width: 72,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: selected
-                                ? AppColors.terracotta
-                                : AppColors.lightBorder,
-                            width: selected ? 2 : 1,
+              if (images.length > 1) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 72,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: images.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, i) {
+                      final selected = i == index;
+                      return InkWell(
+                        key: ValueKey('product-gallery-thumb-$i'),
+                        onTap: () => onIndex(i),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          width: 72,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: selected
+                                  ? AppColors.terracotta
+                                  : AppColors.lightBorder,
+                              width: selected ? 2 : 1,
+                            ),
+                          ),
+                          child: ProductImage(
+                            path: images[i],
+                            fit: BoxFit.contain,
+                            borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        child: ProductImage(
-                          path: images[i],
-                          fit: BoxFit.contain,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

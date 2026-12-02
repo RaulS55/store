@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
+import '../../data/formatters.dart';
 import '../../models/lot.dart';
+import '../../models/lot_stats.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/search_field.dart';
 import 'lot_actions.dart';
@@ -72,17 +74,10 @@ class _LotsPageState extends State<LotsPage> {
                     itemCount: lots.length,
                     itemBuilder: (context, index) {
                       final lot = lots[index];
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: ListTile(
-                          title: Text(
-                            lot.name.trim().isEmpty ? 'Lote' : lot.name.trim(),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(lot.dateLabel),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => context.go('/lotes/${lot.id}'),
-                        ),
+                      return _LotCard(
+                        lot: lot,
+                        stats: showStats ? store.statsForLot(lot) : null,
+                        onTap: () => context.go('/lotes/${lot.id}'),
                       );
                     },
                   ),
@@ -131,6 +126,94 @@ class _LotsPageState extends State<LotsPage> {
       style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
       icon: const Icon(Icons.add, size: 18),
       label: const Text('Nuevo lote'),
+    );
+  }
+}
+
+class _LotCard extends StatelessWidget {
+  const _LotCard({required this.lot, required this.onTap, this.stats});
+
+  final Lot lot;
+  final LotStats? stats;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = lot.name.trim().isEmpty ? 'Lote' : lot.name.trim();
+    final percent = stats?.recoveredPercent ?? 0;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      lot.dateLabel,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: AppColors.slate),
+                    ),
+                    if (stats != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              child: LinearProgressIndicator(
+                                value: percent / 100,
+                                minHeight: 8,
+                                color: AppColors.stockOk,
+                                backgroundColor: isDark
+                                    ? AppColors.darkMuted
+                                    : AppColors.lightMuted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '${PercentFormat.of(percent)}%',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: percent > 0
+                                      ? AppColors.stockOk
+                                      : AppColors.slate,
+                                ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'recuperado del gasto',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: AppColors.slate),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.mutedText),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -32,6 +32,23 @@ String _plural(int count, String one, String many) {
   return '$count ${count == 1 ? one : many}';
 }
 
+/// Prendas de una categoría dentro de un lote.
+class LotCategoryCount {
+  const LotCategoryCount({
+    required this.category,
+    required this.available,
+    required this.reserved,
+    required this.sold,
+  });
+
+  final String category;
+  final int available;
+  final int reserved;
+  final int sold;
+
+  int get total => available + reserved + sold;
+}
+
 class _SizeTally {
   int available = 0;
   int reserved = 0;
@@ -47,9 +64,11 @@ class LotStats {
     required this.reservedUnits,
     required this.soldUnits,
     required this.sizes,
+    required this.categories,
     required this.unitPrice,
     required this.soldValue,
     required this.reservedValue,
+    required this.availableValue,
     required this.garmentValue,
     required this.expectedValue,
     required this.recoveryRemainingPercent,
@@ -62,14 +81,30 @@ class LotStats {
   final int reservedUnits;
   final int soldUnits;
   final List<LotSizeCount> sizes;
+  final List<LotCategoryCount> categories;
   final double? unitPrice;
   final double soldValue;
   final double reservedValue;
+  final double availableValue;
   final double garmentValue;
   final double expectedValue;
   final double recoveryRemainingPercent;
   final double currentProfit;
   final double expectedProfit;
+
+  /// Porcentaje del precio del lote ya cubierto con lo vendido.
+  double get recoveredPercent {
+    final value = 100 - recoveryRemainingPercent;
+    if (value <= 0) return 0;
+    if (value >= 100) return 100;
+    return value;
+  }
+
+  /// Plata cobrada en la app por las prendas vendidas de este lote.
+  double get soldInAppValue {
+    final value = garmentValue - reservedValue - availableValue;
+    return value < 0 ? 0 : value;
+  }
 }
 
 LotStats computeLotStats({
@@ -85,6 +120,7 @@ LotStats computeLotStats({
   }
 
   final sizeCounts = <String, _SizeTally>{};
+  final categoryCounts = <String, _SizeTally>{};
   var availableUnits = 0;
   var availableValue = 0.0;
   for (final product in live.values) {
@@ -92,6 +128,7 @@ LotStats computeLotStats({
     if (units <= 0) continue;
     availableUnits += units;
     availableValue += product.sellingPrice * units;
+    _tallyCategory(categoryCounts, product).available += units;
     for (final variant in product.variants) {
       var sizeUnits = 0;
       for (final layer in product.layersOf(variant)) {
@@ -123,6 +160,8 @@ LotStats computeLotStats({
       if (units <= 0) continue;
       reservedUnits += units;
       _tally(sizeCounts, hold.size).reserved += units;
+      _tallyCategory(categoryCounts, line?.product ?? product).reserved +=
+          units;
       final unitPrice = line?.unitPrice ?? product.sellingPrice;
       reservedValue += unitPrice * units;
     }
@@ -148,6 +187,7 @@ LotStats computeLotStats({
       if (units <= 0) continue;
       soldUnits += units;
       _tally(sizeCounts, line.variant.size).sold += units;
+      _tallyCategory(categoryCounts, line.product).sold += units;
       soldValue += line.unitPrice * units;
     }
   }
@@ -167,9 +207,11 @@ LotStats computeLotStats({
     reservedUnits: reservedUnits,
     soldUnits: soldUnits,
     sizes: _sizeCountsOf(sizeCounts),
+    categories: _categoryCountsOf(categoryCounts),
     unitPrice: unitPrice,
     soldValue: recovered,
     reservedValue: reservedValue,
+    availableValue: availableValue,
     garmentValue: garmentValue,
     expectedValue: expectedValue,
     recoveryRemainingPercent: _remainingPercent(lot.cost, recovered),
@@ -180,6 +222,36 @@ LotStats computeLotStats({
 
 _SizeTally _tally(Map<String, _SizeTally> counts, String size) {
   return counts.putIfAbsent(ApparelSizes.resolve(size), _SizeTally.new);
+}
+
+const _uncategorized = 'Sin categoría';
+
+_SizeTally _tallyCategory(Map<String, _SizeTally> counts, Product product) {
+  final label = product.categoryLabel.trim();
+  return counts.putIfAbsent(
+    label.isEmpty ? _uncategorized : label,
+    _SizeTally.new,
+  );
+}
+
+List<LotCategoryCount> _categoryCountsOf(Map<String, _SizeTally> counts) {
+  final labels = counts.keys.toList()..sort(_compareCategories);
+  return [
+    for (final label in labels)
+      if (counts[label]!.total > 0)
+        LotCategoryCount(
+          category: label,
+          available: counts[label]!.available,
+          reserved: counts[label]!.reserved,
+          sold: counts[label]!.sold,
+        ),
+  ];
+}
+
+int _compareCategories(String a, String b) {
+  if (a == _uncategorized) return 1;
+  if (b == _uncategorized) return -1;
+  return a.toLowerCase().compareTo(b.toLowerCase());
 }
 
 List<LotSizeCount> _sizeCountsOf(Map<String, _SizeTally> counts) {

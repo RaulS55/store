@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/session_store.dart';
@@ -85,12 +87,17 @@ GoRouter createRouter(
         routes: [
           GoRoute(
             path: 'producto/:id',
-            builder: (context, state) =>
-                CatalogProductPage(id: state.pathParameters['id']!),
+            pageBuilder: (context, state) => _catalogSubpage(
+              key: state.pageKey,
+              child: CatalogProductPage(id: state.pathParameters['id']!),
+            ),
           ),
           GoRoute(
             path: 'pedido',
-            builder: (context, state) => const CatalogCartPage(),
+            pageBuilder: (context, state) => _catalogSubpage(
+              key: state.pageKey,
+              child: const CatalogCartPage(),
+            ),
           ),
         ],
       ),
@@ -265,6 +272,15 @@ String? sessionRedirect(SessionStore session, String path, {String? resume}) {
 
 bool _isGuestPath(String path) {
   return path.startsWith('/catalogo');
+}
+
+/// Chrome on iOS already animates history back. A second Flutter transition
+/// looks like the catalog goes back twice.
+Page<void> _catalogSubpage({required LocalKey key, required Widget child}) {
+  if (kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+    return NoTransitionPage<void>(key: key, child: child);
+  }
+  return MaterialPage<void>(key: key, child: child);
 }
 
 bool _isAuthPath(String path) {

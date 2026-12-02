@@ -113,6 +113,8 @@ void main() {
 
     expect(find.text('Lote feria'), findsOneWidget);
     expect(find.text('11/09/2026'), findsOneWidget);
+    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('recuperado del gasto'), findsOneWidget);
     expect(find.text('Precio del lote'), findsNothing);
 
     await tester.tap(find.text('Lote feria'));
@@ -120,7 +122,9 @@ void main() {
 
     expect(find.text('Precio del lote'), findsOneWidget);
     expect(find.text('Precio unitario'), findsOneWidget);
-    expect(find.text('Cantidad en prendas'), findsOneWidget);
+    expect(find.text('Total en cantidad'), findsOneWidget);
+    expect(find.text('0 prendas'), findsOneWidget);
+    expect(find.text('Total en costo'), findsOneWidget);
     expect(find.text('Vendidas'), findsOneWidget);
     expect(find.text('Sin vender'), findsOneWidget);
     expect(find.text('Reservadas'), findsOneWidget);
@@ -128,7 +132,7 @@ void main() {
     expect(find.text('Total reservado'), findsOneWidget);
     expect(find.text('Total esperado'), findsOneWidget);
     expect(find.text('Recuperado'), findsOneWidget);
-    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('0%'), findsNWidgets(4));
     expect(find.text('Ganancia actual'), findsOneWidget);
     expect(find.text('Ganancia esperada'), findsOneWidget);
     expect(find.text('Vendido en otro medio'), findsNothing);
@@ -275,6 +279,8 @@ void main() {
 
     expect(find.text('Lote feria'), findsOneWidget);
     expect(find.text('Nuevo lote'), findsOneWidget);
+    expect(find.text('recuperado del gasto'), findsNothing);
+    expect(find.text('0%'), findsNothing);
     expect(find.text('Precio del lote'), findsNothing);
 
     await tester.tap(find.text('Lote feria'));
@@ -283,12 +289,15 @@ void main() {
     expect(find.text('Lote feria'), findsOneWidget);
     expect(find.text('Precio del lote'), findsNothing);
     expect(find.text('Precio unitario'), findsNothing);
-    expect(find.text('Cantidad en prendas'), findsNothing);
+    expect(find.text('Total en cantidad'), findsNothing);
+    expect(find.text('Total en costo'), findsNothing);
     expect(find.text('Vendidas'), findsNothing);
     expect(find.text('Total vendido'), findsNothing);
     expect(find.text('Ganancia actual'), findsNothing);
     expect(find.text('Ganancia esperada'), findsNothing);
     expect(find.text('Recuperado'), findsNothing);
+    expect(find.text('Recaudado'), findsNothing);
+    expect(find.text('0%'), findsNothing);
   });
 
   testWidgets('lots search filters by name and date', (tester) async {
@@ -388,27 +397,187 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Lote feria'), findsOneWidget);
-    expect(find.text('Por talle'), findsNothing);
-    expect(
-      find.text('2 sin vender · 1 reservada · 0 vendidas'),
-      findsNothing,
-    );
+    expect(find.text('Talles'), findsNothing);
+    expect(find.text('2 sin vender · 1 reservada · 0 vendidas'), findsNothing);
 
     await tester.tap(find.text('Lote feria'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Por talle'), findsOneWidget);
+    expect(find.text('Talles'), findsOneWidget);
+    expect(find.text('Categorías'), findsNothing);
     expect(find.text('S'), findsOneWidget);
+    expect(find.text('M'), findsOneWidget);
+    expect(find.text('2 sin vender · 1 reservada · 0 vendidas'), findsNothing);
+    final table = find.byKey(const ValueKey('lot-size-table'));
     expect(
-      find.text('2 sin vender · 1 reservada · 0 vendidas'),
+      find.descendant(of: table, matching: find.text('1')),
       findsOneWidget,
     );
     expect(
-      find.text('2 sin vender · 0 reservadas · 0 vendidas'),
+      find.descendant(of: table, matching: find.text('3')),
       findsOneWidget,
     );
-    expect(find.text('Sin vender'), findsOneWidget);
-    expect(find.text('Reservadas'), findsOneWidget);
-    expect(find.text('Vendidas'), findsOneWidget);
+    expect(
+      find.descendant(of: table, matching: find.text('2')),
+      findsNWidgets(3),
+    );
+    expect(
+      find.descendant(of: table, matching: find.text('60%')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: table, matching: find.text('40%')),
+      findsOneWidget,
+    );
+    expect(find.text('Sin vender'), findsNWidgets(2));
+    expect(find.text('Reservadas'), findsNWidgets(2));
+    expect(find.text('Vendidas'), findsNWidgets(2));
   });
+
+  testWidgets('owner lot detail splits sold reserved and unsold', (
+    tester,
+  ) async {
+    _setPhoneView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    final lot = testLot(id: 'l1', name: 'Lote feria');
+    await store.upsertLot(lot);
+    final product = testProduct(id: 'p1', lotId: 'l1', stock: 8, price: 15000);
+    await store.upsertProduct(product);
+    final order = await seedTestOrder(store, product: product);
+    store.setLineQty(order.id, order.lines.first.lineKey, 2);
+    expect(store.saveOrderStock(order.id), SaveStockResult.saved);
+    final buyer = await seedTestCustomer(
+      store,
+      customer: testCustomer(id: 'c-sold', name: 'Ana'),
+    );
+    final closed = store.createOrder(buyer);
+    final live = store.productById('p1')!;
+    expect(store.addToOrder(live, live.variants.first), isTrue);
+    expect(store.closeOrder(closed.id), isTrue);
+
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+    final router = createRouter(session);
+
+    await tester.pumpWidget(
+      _app(store: store, session: session, router: router),
+    );
+    await tester.pumpAndSettle();
+
+    router.go('/lotes');
+    await tester.pumpAndSettle();
+
+    expect(find.text('37,5%'), findsOneWidget);
+    expect(find.text('recuperado del gasto'), findsOneWidget);
+
+    await tester.tap(find.text('Lote feria'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('37,5%'), findsOneWidget);
+    expect(find.text('12,5%'), findsOneWidget);
+    expect(find.text('25%'), findsOneWidget);
+    expect(find.text('62,5%'), findsOneWidget);
+    final shares = tester.widget<Row>(
+      find.byKey(const ValueKey('lot-share-bar-row')),
+    );
+    expect(shares.children.whereType<Expanded>().map((part) => part.flex), [
+      1,
+      2,
+      5,
+    ]);
+    final barWidth = tester
+        .getSize(find.byKey(const ValueKey('lot-share-bar')))
+        .width;
+    final colors = find.descendant(
+      of: find.byKey(const ValueKey('lot-share-bar-row')),
+      matching: find.byType(ColoredBox),
+    );
+    expect(tester.getSize(colors.at(0)).height, 12);
+    expect(tester.getSize(colors.at(0)).width, closeTo(barWidth * 1 / 8, 1));
+    expect(tester.getSize(colors.at(1)).width, closeTo(barWidth * 2 / 8, 1));
+    expect(tester.getSize(colors.at(2)).width, closeTo(barWidth * 5 / 8, 1));
+    expect(find.text('\$15.000'), findsNWidgets(2));
+    expect(find.text('\$30.000'), findsNWidgets(2));
+    expect(find.text('\$75.000'), findsOneWidget);
+    expect(find.text('Talles'), findsNothing);
+    expect(find.text('Categorías'), findsNothing);
+  });
+
+  testWidgets('lot shows categories only when there is more than one', (
+    tester,
+  ) async {
+    _setPhoneView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'l1', name: 'Lote feria'));
+    await store.upsertProduct(
+      testProduct(
+        id: 'p1',
+        name: 'Remera',
+        sku: 'R-1',
+        lotId: 'l1',
+        stock: 3,
+        category: ApparelCategory.remeras,
+      ),
+    );
+    await store.upsertProduct(
+      testProduct(
+        id: 'p2',
+        name: 'Pantalón',
+        sku: 'P-1',
+        lotId: 'l1',
+        stock: 2,
+        category: ApparelCategory.pantalones,
+      ),
+    );
+
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+    final router = createRouter(session);
+
+    await tester.pumpWidget(
+      _app(store: store, session: session, router: router),
+    );
+    await tester.pumpAndSettle();
+
+    router.go('/lotes/l1');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Talles'), findsNothing);
+    expect(find.text('Categorías'), findsOneWidget);
+    expect(find.text('Remeras'), findsOneWidget);
+    expect(find.text('Pantalones'), findsOneWidget);
+    final table = find.byKey(const ValueKey('lot-category-table'));
+    expect(
+      find.descendant(of: table, matching: find.text('60%')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: table, matching: find.text('40%')),
+      findsOneWidget,
+    );
+    expect(_categoryOrder(tester), ['Pantalones', 'Remeras']);
+
+    await tester.tap(find.text('%'));
+    await tester.pump();
+    expect(_categoryOrder(tester), ['Remeras', 'Pantalones']);
+
+    await tester.tap(find.text('%'));
+    await tester.pump();
+    expect(_categoryOrder(tester), ['Pantalones', 'Remeras']);
+  });
+}
+
+List<String> _categoryOrder(WidgetTester tester) {
+  return tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byKey(const ValueKey('lot-category-table')),
+          matching: find.byType(Text),
+        ),
+      )
+      .map((text) => text.data ?? '')
+      .where((text) => text == 'Remeras' || text == 'Pantalones')
+      .toList();
 }
