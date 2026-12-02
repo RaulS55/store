@@ -122,9 +122,9 @@ void main() {
 
     expect(find.text('Precio del lote'), findsOneWidget);
     expect(find.text('Precio unitario'), findsOneWidget);
-    expect(find.text('Total en cantidad'), findsOneWidget);
+    expect(find.text('Cantidad de unidades'), findsOneWidget);
     expect(find.text('0 prendas'), findsOneWidget);
-    expect(find.text('Total en costo'), findsOneWidget);
+    expect(find.text('Recaudación total'), findsOneWidget);
     expect(find.text('Vendidas'), findsOneWidget);
     expect(find.text('Sin vender'), findsOneWidget);
     expect(find.text('Reservadas'), findsOneWidget);
@@ -132,10 +132,50 @@ void main() {
     expect(find.text('Total reservado'), findsOneWidget);
     expect(find.text('Total esperado'), findsOneWidget);
     expect(find.text('Recuperado'), findsOneWidget);
-    expect(find.text('0%'), findsNWidgets(4));
+    expect(find.text('Ganancia'), findsNothing);
+    expect(find.text('0%'), findsNWidgets(5));
     expect(find.text('Ganancia actual'), findsOneWidget);
     expect(find.text('Ganancia esperada'), findsOneWidget);
     expect(find.text('Vendido en otro medio'), findsNothing);
+  });
+
+  testWidgets('lot products button opens that lot and a product', (
+    tester,
+  ) async {
+    _setPhoneView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertLot(testLot(id: 'l1', name: 'Lote feria'));
+    await store.upsertProduct(
+      testProduct(id: 'p1', name: 'Remera del lote', lotId: 'l1'),
+    );
+    await store.upsertProduct(
+      testProduct(id: 'p2', name: 'Otra prenda', sku: 'O-1', lotId: 'l2'),
+    );
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+    final router = createRouter(session);
+
+    await tester.pumpWidget(
+      _app(store: store, session: session, router: router),
+    );
+    await tester.pumpAndSettle();
+
+    router.go('/lotes/l1');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('lot-products')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Prendas del lote'), findsOneWidget);
+    expect(find.text('Remera del lote'), findsOneWidget);
+    expect(find.text('Otra prenda'), findsNothing);
+
+    await tester.tap(find.text('Remera del lote'));
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, '/producto/p1');
+    expect(find.text('Remera del lote'), findsOneWidget);
   });
 
   testWidgets('owner lots page shows other-channel sales when present', (
@@ -163,6 +203,9 @@ void main() {
     expect(find.text('Ganancia actual'), findsOneWidget);
     expect(find.text('Recuperado'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);
+    expect(find.text('Ganancia'), findsOneWidget);
+    expect(find.text('\$10.000'), findsNWidgets(3));
+    expect(find.text('25%'), findsOneWidget);
   });
 
   testWidgets('new lot form starts on today and saves that date', (
@@ -289,8 +332,8 @@ void main() {
     expect(find.text('Lote feria'), findsOneWidget);
     expect(find.text('Precio del lote'), findsNothing);
     expect(find.text('Precio unitario'), findsNothing);
-    expect(find.text('Total en cantidad'), findsNothing);
-    expect(find.text('Total en costo'), findsNothing);
+    expect(find.text('Cantidad de unidades'), findsNothing);
+    expect(find.text('Recaudación total'), findsNothing);
     expect(find.text('Vendidas'), findsNothing);
     expect(find.text('Total vendido'), findsNothing);
     expect(find.text('Ganancia actual'), findsNothing);

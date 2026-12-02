@@ -10,6 +10,7 @@ import '../../models/lot.dart';
 import '../../models/lot_stats.dart';
 import '../../theme/tokens.dart';
 import 'lot_actions.dart';
+import 'lot_products_sheet.dart';
 import 'lot_sheets.dart';
 import 'lot_size_counts.dart';
 
@@ -90,6 +91,12 @@ class LotDetailPage extends StatelessWidget {
                 ),
               ),
               IconButton(
+                key: const ValueKey('lot-products'),
+                tooltip: 'Prendas del lote',
+                onPressed: () => showLotProductsSheet(context, lot),
+                icon: const Icon(Icons.checkroom_outlined),
+              ),
+              IconButton(
                 tooltip: 'Editar',
                 onPressed: () => showLotForm(context, lot: lot),
                 icon: const Icon(Icons.edit_outlined),
@@ -161,7 +168,10 @@ class _LotStats extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final recoveredPercent = stats.recoveredPercent;
-    final recovery = _RecoveryCard(percent: recoveredPercent);
+    final recovery = _RecoveryCard(
+      percent: recoveredPercent,
+      profit: stats.currentProfit,
+    );
     final garments = _Section(
       title: 'Prendas',
       icon: Icons.checkroom_outlined,
@@ -170,14 +180,14 @@ class _LotStats extends StatelessWidget {
         const SizedBox(height: 8),
         _StatLine(
           icon: Icons.checkroom_outlined,
-          label: 'Total en cantidad',
+          label: 'Cantidad de unidades',
           value: stats.garmentUnits == 1
               ? '1 prenda'
               : '${stats.garmentUnits} prendas',
         ),
         _StatLine(
           icon: Icons.payments_outlined,
-          label: 'Total en costo',
+          label: 'Recaudación total',
           value: MoneyFormat.compact(stats.garmentValue),
         ),
       ],
@@ -185,56 +195,7 @@ class _LotStats extends StatelessWidget {
     final money = _Section(
       title: 'Cifras',
       icon: Icons.account_balance_wallet_outlined,
-      children: [
-        _StatLine(
-          icon: Icons.local_offer_outlined,
-          label: 'Precio del lote',
-          value: MoneyFormat.compact(lot.cost),
-        ),
-        if (stats.unitPrice != null)
-          _StatLine(
-            icon: Icons.sell_outlined,
-            label: 'Precio unitario',
-            value: MoneyFormat.compact(stats.unitPrice!),
-          ),
-        if (lot.soldElsewhere > 0)
-          _StatLine(
-            icon: Icons.storefront_outlined,
-            label: 'Vendido en otro medio',
-            value: MoneyFormat.compact(lot.soldElsewhere),
-          ),
-        _StatLine(
-          icon: Icons.shopping_bag_outlined,
-          iconColor: AppColors.stockOk,
-          label: 'Total vendido',
-          value: MoneyFormat.compact(stats.soldValue),
-        ),
-        _StatLine(
-          icon: Icons.bookmark_added_outlined,
-          iconColor: AppColors.warning,
-          label: 'Total reservado',
-          value: MoneyFormat.compact(stats.reservedValue),
-        ),
-        _StatLine(
-          icon: Icons.functions,
-          label: 'Total esperado',
-          value: MoneyFormat.compact(stats.expectedValue),
-        ),
-        _StatLine(
-          icon: Icons.trending_up,
-          iconColor: AppColors.stockOk,
-          label: 'Ganancia actual',
-          value: MoneyFormat.compact(stats.currentProfit),
-          valueColor: stats.currentProfit > 0 ? AppColors.stockOk : null,
-        ),
-        _StatLine(
-          icon: Icons.savings_outlined,
-          iconColor: AppColors.stockOk,
-          label: 'Ganancia esperada',
-          value: MoneyFormat.compact(stats.expectedProfit),
-          valueColor: stats.expectedProfit > 0 ? AppColors.stockOk : null,
-        ),
-      ],
+      children: [_CifrasBody(lot: lot, stats: stats)],
     );
 
     final sizes = stats.sizes.length > 1
@@ -334,12 +295,15 @@ class _CategorySection extends StatelessWidget {
 }
 
 class _RecoveryCard extends StatelessWidget {
-  const _RecoveryCard({required this.percent});
+  const _RecoveryCard({required this.percent, required this.profit});
 
   final double percent;
+  final double profit;
 
   @override
   Widget build(BuildContext context) {
+    final complete = percent >= 100;
+    final theme = Theme.of(context).textTheme;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -351,18 +315,36 @@ class _RecoveryCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (complete) ...[
+                    Text(
+                      'Ganancia',
+                      style: theme.labelMedium?.copyWith(
+                        color: AppColors.slate,
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        MoneyFormat.compact(profit),
+                        style: theme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: profit > 0 ? AppColors.stockOk : null,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                   Text(
                     'Recuperado',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    style: theme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Porcentaje del precio del lote ya cubierto con lo vendido en la app y por otro medio.',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: AppColors.slate),
+                    style: theme.bodySmall?.copyWith(color: AppColors.slate),
                   ),
                 ],
               ),
@@ -648,6 +630,286 @@ class _Section extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CifrasBody extends StatelessWidget {
+  const _CifrasBody({required this.lot, required this.stats});
+
+  final Lot lot;
+  final LotStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final profitColor = stats.currentProfit > 0 ? AppColors.stockOk : null;
+    final expectedProfitColor = stats.expectedProfit > 0
+        ? AppColors.stockOk
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _HeroAmount(
+                label: 'Precio del lote',
+                value: MoneyFormat.compact(lot.cost),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _HeroAmount(
+                label: 'Ganancia actual',
+                value: MoneyFormat.compact(stats.currentProfit),
+                valueColor: profitColor,
+                large: true,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Total esperado',
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: AppColors.slate),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          MoneyFormat.compact(stats.expectedValue),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        _ExpectedBar(
+          sold: stats.soldValue,
+          reserved: stats.reservedValue,
+          expected: stats.expectedValue,
+        ),
+        const SizedBox(height: 8),
+        _MoneyPair(
+          color: AppColors.stockOk,
+          label: 'Total vendido',
+          value: MoneyFormat.compact(stats.soldValue),
+        ),
+        _MoneyPair(
+          color: AppColors.warning,
+          label: 'Total reservado',
+          value: MoneyFormat.compact(stats.reservedValue),
+        ),
+        const SizedBox(height: 8),
+        _ExpectedProfit(
+          value: MoneyFormat.compact(stats.expectedProfit),
+          percent: _expectedProfitPercent(stats.expectedProfit, lot.cost),
+          valueColor: expectedProfitColor,
+        ),
+        if (stats.unitPrice != null)
+          _StatLine(
+            icon: Icons.sell_outlined,
+            label: 'Precio unitario',
+            value: MoneyFormat.compact(stats.unitPrice!),
+          ),
+        if (lot.soldElsewhere > 0)
+          _StatLine(
+            icon: Icons.storefront_outlined,
+            label: 'Vendido en otro medio',
+            value: MoneyFormat.compact(lot.soldElsewhere),
+          ),
+      ],
+    );
+  }
+}
+
+class _HeroAmount extends StatelessWidget {
+  const _HeroAmount({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    this.large = false,
+  });
+
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.labelMedium?.copyWith(color: AppColors.slate),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: (large ? theme.headlineSmall : theme.titleLarge)?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: valueColor,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExpectedBar extends StatelessWidget {
+  const _ExpectedBar({
+    required this.sold,
+    required this.reserved,
+    required this.expected,
+  });
+
+  final double sold;
+  final double reserved;
+  final double expected;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final track = isDark ? AppColors.darkMuted : AppColors.lightMuted;
+    final rest = expected - sold - reserved;
+    final segments = <Widget>[
+      if (sold > 0)
+        Expanded(
+          flex: _share(sold),
+          child: const ColoredBox(color: AppColors.stockOk),
+        ),
+      if (reserved > 0)
+        Expanded(
+          flex: _share(reserved),
+          child: const ColoredBox(color: AppColors.warning),
+        ),
+      if (rest > 0)
+        Expanded(
+          flex: _share(rest),
+          child: const ColoredBox(color: AppColors.terracotta),
+        ),
+    ];
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      child: SizedBox(
+        height: 12,
+        child: expected <= 0 || segments.isEmpty
+            ? ColoredBox(color: track)
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: segments,
+              ),
+      ),
+    );
+  }
+
+  int _share(double value) {
+    if (expected <= 0 || value <= 0) return 0;
+    final share = (value / expected * 1000).round();
+    return share < 1 ? 1 : share;
+  }
+}
+
+class _MoneyPair extends StatelessWidget {
+  const _MoneyPair({
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  final Color color;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExpectedProfit extends StatelessWidget {
+  const _ExpectedProfit({
+    required this.value,
+    required this.percent,
+    this.valueColor,
+  });
+
+  final String value;
+  final String percent;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tint = valueColor ?? AppColors.slate;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: isDark ? 0.16 : 0.1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Ganancia esperada',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: valueColor,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            percent,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: valueColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _expectedProfitPercent(double profit, double cost) {
+  if (cost <= 0) return '0%';
+  return '${PercentFormat.of(profit / cost * 100)}%';
 }
 
 class _StatLine extends StatelessWidget {
