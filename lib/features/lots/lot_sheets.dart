@@ -10,17 +10,29 @@ import '../../theme/tokens.dart';
 import '../../widgets/app_snack_bar.dart';
 import '../customers/customer_sheets.dart';
 
-Future<Lot?> showLotForm(BuildContext context, {Lot? lot}) {
+Future<Lot?> showLotForm(
+  BuildContext context, {
+  Lot? lot,
+  bool byWeight = false,
+  bool lockMeasure = false,
+}) {
   return showWhiteSheet<Lot>(
     context: context,
-    builder: (context) => _LotFormSheet(lot: lot),
+    builder: (context) =>
+        _LotFormSheet(lot: lot, byWeight: byWeight, lockMeasure: lockMeasure),
   );
 }
 
 class _LotFormSheet extends StatefulWidget {
-  const _LotFormSheet({this.lot});
+  const _LotFormSheet({
+    this.lot,
+    this.byWeight = false,
+    this.lockMeasure = false,
+  });
 
   final Lot? lot;
+  final bool byWeight;
+  final bool lockMeasure;
 
   @override
   State<_LotFormSheet> createState() => _LotFormSheetState();
@@ -54,7 +66,8 @@ class _LotFormSheetState extends State<_LotFormSheet> {
     _weight = TextEditingController(
       text: lot != null && lot.byWeight ? KiloFormat.of(lot.weightKg!) : '',
     );
-    _measure = lot?.byWeight == true ? _LotMeasure.weight : _LotMeasure.units;
+    final startsByWeight = lot?.byWeight ?? widget.byWeight;
+    _measure = startsByWeight ? _LotMeasure.weight : _LotMeasure.units;
     _unitCost = TextEditingController(
       text: lot?.byWeight == true
           ? _kiloPriceFrom(lot?.cost, lot?.weightKg)
@@ -138,7 +151,8 @@ class _LotFormSheetState extends State<_LotFormSheet> {
     final byWeight = _measure == _LotMeasure.weight;
     final measureReady = !byWeight || KiloFormat.parse(_weight.text) != null;
     final canSave = _parseMoney(_cost.text) != null && measureReady && !_saving;
-    final locked = _measureLocked(context.watch<AppStore>());
+    final usedByProducts = _measureLocked(context.watch<AppStore>());
+    final locked = usedByProducts || widget.lockMeasure;
     return ColoredBox(
       color: Colors.white,
       child: SingleChildScrollView(
@@ -185,7 +199,9 @@ class _LotFormSheetState extends State<_LotFormSheet> {
             if (locked) ...[
               const SizedBox(height: 8),
               Text(
-                'Este lote ya tiene prendas. El modo no se puede cambiar.',
+                usedByProducts
+                    ? 'Este lote ya tiene prendas. El modo no se puede cambiar.'
+                    : 'El modo queda igual al de la prenda.',
                 style: Theme.of(
                   context,
                 ).textTheme.bodySmall?.copyWith(color: AppColors.slate),

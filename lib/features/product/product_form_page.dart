@@ -14,6 +14,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/app_snack_bar.dart';
 import '../../widgets/product_image.dart';
 import '../../widgets/product_image_viewer.dart';
+import '../lots/lot_sheets.dart';
 import 'product_actions.dart';
 import 'variant_editor.dart';
 
@@ -45,6 +46,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
   ApparelAudience? _audience;
   String _lotQuery = '';
   String? _lotId;
+  var _lotPickerVersion = 0;
   var _byWeight = false;
   late final TextEditingController _weight;
   late final TextEditingController _sizeRange;
@@ -680,38 +682,67 @@ class _ProductFormPageState extends State<ProductFormPage> {
       if (context.watch<SessionStore?>()?.canManageLots ?? false) ...[
         _LabeledField(
           label: 'Lote',
-          child: Autocomplete<Lot>(
-            key: ValueKey('product-lot-field-$_byWeight'),
-            initialValue: TextEditingValue(text: _lotQuery),
-            displayStringForOption: (lot) => lot.displayName,
-            optionsBuilder: (value) {
-              return context.read<AppStore>().lotSuggestions(
-                value.text,
-                byWeight: _byWeight,
-              );
-            },
-            onSelected: (lot) {
-              _lotQuery = lot.displayName;
-              _lotId = lot.id;
-            },
-            fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-              return TextFormField(
-                key: const ValueKey('product-lot'),
-                controller: controller,
-                focusNode: focusNode,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  hintText: _byWeight
-                      ? 'Opcional. Solo lotes por kilo'
-                      : isEditing
-                      ? 'Opcional. Si no cambiás cantidades, reemplaza el lote actual'
-                      : 'Opcional. Ej. Lote feria',
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Autocomplete<Lot>(
+                  key: ValueKey(
+                    'product-lot-field-$_byWeight-$_lotPickerVersion',
+                  ),
+                  initialValue: TextEditingValue(text: _lotQuery),
+                  displayStringForOption: (lot) => lot.displayName,
+                  optionsBuilder: (value) {
+                    return context.read<AppStore>().lotSuggestions(
+                      value.text,
+                      byWeight: _byWeight,
+                    );
+                  },
+                  onSelected: (lot) {
+                    _lotQuery = lot.displayName;
+                    _lotId = lot.id;
+                  },
+                  fieldViewBuilder:
+                      (context, controller, focusNode, onFieldSubmitted) {
+                        return TextFormField(
+                          key: const ValueKey('product-lot'),
+                          controller: controller,
+                          focusNode: focusNode,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            hintText: _byWeight
+                                ? 'Opcional. Solo lotes por kilo'
+                                : isEditing
+                                ? 'Opcional. Si no cambiás cantidades, reemplaza el lote actual'
+                                : 'Opcional. Ej. Lote feria',
+                          ),
+                          onChanged: (value) => _rememberLotQuery(value),
+                          onFieldSubmitted: (_) => onFieldSubmitted(),
+                          validator: _lotValidator,
+                        );
+                      },
                 ),
-                onChanged: (value) => _rememberLotQuery(value),
-                onFieldSubmitted: (_) => onFieldSubmitted(),
-                validator: _lotValidator,
-              );
-            },
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                key: const ValueKey('add-product-lot'),
+                tooltip: 'Nuevo lote',
+                onPressed: _createLot,
+                style: IconButton.styleFrom(
+                  foregroundColor: AppColors.terracotta,
+                  backgroundColor:
+                      Theme.of(context).brightness == Brightness.dark
+                      ? AppColors.terracotta.withValues(alpha: 0.16)
+                      : AppColors.terracottaChip,
+                  fixedSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                ),
+                icon: const Icon(Icons.add),
+              ),
+            ],
           ),
         ),
         if (isEditing && _byWeight)
@@ -774,6 +805,29 @@ class _ProductFormPageState extends State<ProductFormPage> {
       return 'Tiene que ser menor al precio de lista';
     }
     return null;
+  }
+
+  Future<void> _createLot() async {
+    final created = await showLotForm(
+      context,
+      byWeight: _byWeight,
+      lockMeasure: true,
+    );
+    if (!mounted || created == null) return;
+    if (created.byWeight != _byWeight) {
+      AppSnackBar.show(
+        context,
+        content: const Text(
+          'El lote se guardó, pero no coincide con el modo de la prenda.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _lotId = created.id;
+      _lotQuery = created.displayName;
+      _lotPickerVersion++;
+    });
   }
 
   void _rememberLotQuery(String value) {

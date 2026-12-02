@@ -674,6 +674,7 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey('product-lot')), findsNothing);
+    expect(find.byKey(const ValueKey('add-product-lot')), findsNothing);
 
     await tester.ensureVisible(find.byKey(const ValueKey('save-product')));
     await tester.tap(find.byKey(const ValueKey('save-product')));
@@ -826,6 +827,80 @@ void main() {
     expect(store.productById('p-own')!.lotId, 'l1');
     expect(store.productById('p-own')!.unitsInLot('l1'), 2);
     expect(store.productById('p-own')!.unitsInLot('l2'), 3);
+  });
+
+  testWidgets('owner can create a lot from the product form', (tester) async {
+    _setTallView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertProduct(testProduct(id: 'p-own'));
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(
+      _formApp(store, productId: 'p-own', session: session),
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('add-product-lot')));
+    await tester.tap(find.byKey(const ValueKey('add-product-lot')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nuevo lote'), findsOneWidget);
+    expect(find.text('El modo queda igual al de la prenda.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('lot-quantity')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('lot-name')),
+      'Lote feria',
+    );
+    await tester.enterText(find.byKey(const ValueKey('lot-cost')), '40000');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('save-lot')));
+    await tester.tap(find.byKey(const ValueKey('save-lot')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(store.lots, hasLength(1));
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const ValueKey('product-lot')))
+          .controller
+          ?.text,
+      'Lote feria',
+    );
+
+    await tester.ensureVisible(find.byKey(const ValueKey('save-product')));
+    await tester.tap(find.byKey(const ValueKey('save-product')));
+    await tester.pump();
+
+    expect(store.productById('p-own')!.lotId, store.lots.single.id);
+  });
+
+  testWidgets('weight garment opens a kilo lot from the product form', (
+    tester,
+  ) async {
+    _setTallView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await store.upsertProduct(
+      testProduct(id: 'p-kg').copyWith(byWeight: true, weightKg: 4),
+    );
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(
+      _formApp(store, productId: 'p-kg', session: session),
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('add-product-lot')));
+    await tester.tap(find.byKey(const ValueKey('add-product-lot')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('lot-weight')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lot-quantity')), findsNothing);
+    expect(find.text('El modo queda igual al de la prenda.'), findsOneWidget);
   });
 }
 
