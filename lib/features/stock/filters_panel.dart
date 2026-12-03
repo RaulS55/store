@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
+import '../../data/money.dart';
 import '../../data/product_filter_host.dart';
 import '../../data/session_store.dart';
+import '../../models/company.dart';
 import '../../models/filters.dart';
 import '../../models/product.dart';
 import '../../theme/tokens.dart';
@@ -68,16 +71,37 @@ class _FiltersEditorState extends State<FiltersEditor> {
     super.initState();
     final store = widget.host;
     _draft = store.filters;
+    final dollars = _dollars;
     _min = TextEditingController(
       text: _draft.minPrice == null
           ? ''
-          : MoneyFormat.grouped(_draft.minPrice!),
+          : _boundText(_draft.minPrice!, dollars),
     );
     _max = TextEditingController(
       text: _draft.maxPrice == null
           ? ''
-          : MoneyFormat.grouped(_draft.maxPrice!),
+          : _boundText(_draft.maxPrice!, dollars),
     );
+  }
+
+  bool get _dollars {
+    final host = widget.host;
+    if (host is! AppStore) return false;
+    return moneyView(
+          showPricesInDollars: host.showPricesInDollars,
+          dollarRate: host.dollarRate,
+        ) ==
+        MoneyCurrency.usd;
+  }
+
+  String _boundText(double value, bool dollars) {
+    if (dollars) return formatDecimalAmount(value);
+    return MoneyFormat.grouped(value);
+  }
+
+  double? _parseBound(String raw) {
+    if (_dollars) return parseDollarRate(raw);
+    return MoneyFormat.parse(raw);
   }
 
   @override
@@ -119,9 +143,26 @@ class _FiltersEditorState extends State<FiltersEditor> {
 
   ProductFilters _withPrices() {
     return _draft.copyWith(
-      minPrice: MoneyFormat.parse(_min.text),
-      maxPrice: MoneyFormat.parse(_max.text),
+      minPrice: _parseBound(_min.text),
+      maxPrice: _parseBound(_max.text),
       clearPrices: _min.text.isEmpty && _max.text.isEmpty,
+    );
+  }
+
+  Widget _priceField(TextEditingController controller, String hint) {
+    final dollars = _dollars;
+    return TextField(
+      controller: controller,
+      keyboardType: TextInputType.numberWithOptions(decimal: dollars),
+      inputFormatters: [
+        dollars
+            ? FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+            : MoneyFormat.inputFormatter,
+      ],
+      decoration: InputDecoration(
+        prefixText: dollars ? r'US$ ' : r'$ ',
+        hintText: hint,
+      ),
     );
   }
 
@@ -320,29 +361,9 @@ class _FiltersEditorState extends State<FiltersEditor> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _min,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [MoneyFormat.inputFormatter],
-                          decoration: const InputDecoration(
-                            prefixText: r'$ ',
-                            hintText: 'Mínimo',
-                          ),
-                        ),
-                      ),
+                      Expanded(child: _priceField(_min, 'Mínimo')),
                       const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: _max,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [MoneyFormat.inputFormatter],
-                          decoration: const InputDecoration(
-                            prefixText: r'$ ',
-                            hintText: 'Máximo',
-                          ),
-                        ),
-                      ),
+                      Expanded(child: _priceField(_max, 'Máximo')),
                     ],
                   ),
                 ],

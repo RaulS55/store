@@ -270,6 +270,10 @@ class _ModaStockAppState extends State<ModaStockApp> {
       watchLots: session.canManageLots,
     );
     store.setRubro(session.company?.rubro ?? CompanyRubro.ambos);
+    store.applyDollarSettings(
+      dollarRate: session.company?.dollarRate,
+      showPricesInDollars: session.company?.showPricesInDollars ?? false,
+    );
   }
 
   @override

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -6,9 +7,12 @@ import 'package:provider/provider.dart';
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
 import '../../data/invoice_pdf.dart';
+import '../../data/money.dart';
 import '../../data/session_store.dart';
+import '../../models/company.dart';
 import '../../data/order_share.dart';
 import '../../models/order.dart';
+import '../../models/product.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_snack_bar.dart';
@@ -202,6 +206,9 @@ typedef InvoiceSharer =
       bool? includeCustomerName,
       String? businessName,
       Rect? sharePositionOrigin,
+      MoneyCurrency? view,
+      double? dollarRate,
+      Product? Function(String id)? liveOf,
     });
 
 class ShareOrderButton extends StatefulWidget {
@@ -233,12 +240,19 @@ class _ShareOrderButtonState extends State<ShareOrderButton> {
     var ok = false;
     try {
       final store = context.read<AppStore>();
+      final view = moneyView(
+        showPricesInDollars: store.showPricesInDollars,
+        dollarRate: store.dollarRate,
+      );
       ok = await widget.shareInvoice(
         widget.order,
         includeProductCode: store.includeProductCodeInInvoice,
         includeCustomerName: store.includeCustomerNameInInvoice,
         businessName: context.read<SessionStore?>()?.company?.name,
         sharePositionOrigin: _origin(),
+        view: view,
+        dollarRate: store.dollarRate,
+        liveOf: store.productById,
       );
     } catch (error, stack) {
       debugPrint('Invoice share failed: $error');
@@ -273,13 +287,16 @@ class _ShareOrderButtonState extends State<ShareOrderButton> {
 
 Future<void> editOrderSenaFlow(BuildContext context, DraftOrder order) async {
   if (!order.isActive) return;
-  final result = await showDialog<({double sena, List<OrderPayment> payments})>(
-    context: context,
-    builder: (context) => _EditOrderSenaDialog(order: order),
-  );
+  final result =
+      await showDialog<
+        ({double sena, MoneyCurrency currency, List<OrderPayment> payments})
+      >(
+        context: context,
+        builder: (context) => _EditOrderSenaDialog(order: order),
+      );
   if (result == null || !context.mounted) return;
   final store = context.read<AppStore>();
-  store.setOrderSena(order.id, result.sena);
+  store.setOrderSena(order.id, result.sena, currency: result.currency);
   store.setOrderPayments(order.id, result.payments);
 }
 
@@ -318,12 +335,18 @@ class OrderSenaButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
     final paid = order.hasSena || order.hasPayments;
     final tooltip = paid
         ? [
-            if (order.hasSena) 'Seña ${MoneyFormat.compact(order.sena ?? 0)}',
+            if (order.hasSena)
+              'Seña ${formatQuotedAmount(order.shownSena(view, currentRate: store.dollarRate), view)}',
             if (order.hasPayments)
-              'Pagos ${MoneyFormat.compact(order.paymentsTotal)}',
+              'Pagos ${formatQuotedAmount(_shownPayments(order, view, store.dollarRate), view)}',
           ].join(' · ')
         : 'Cargar seña';
     return IconButton(
@@ -351,14 +374,23 @@ class _EditOrderSenaDialogState extends State<_EditOrderSenaDialog> {
   final _payments = <OrderPayment>[];
   late final TextEditingController _sena;
   late final TextEditingController _payment;
+  late final MoneyCurrency _view;
+  double? _rate;
 
   @override
   void initState() {
     super.initState();
-    _payments.addAll(widget.order.payments);
-    _sena = TextEditingController(
-      text: MoneyFormat.grouped(widget.order.sena ?? 0),
+    final store = context.read<AppStore>();
+    _view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
     );
+    _rate = store.dollarRate;
+    _payments.addAll(widget.order.payments);
+    final shown = widget.order.hasSena
+        ? widget.order.shownSena(_view, currentRate: _rate)
+        : 0.0;
+    _sena = TextEditingController(text: _moneyInput(shown));
     _payment = TextEditingController();
   }
 
@@ -369,27 +401,44 @@ class _EditOrderSenaDialogState extends State<_EditOrderSenaDialog> {
     super.dispose();
   }
 
+  String _moneyInput(double amount) {
+    if (_view == MoneyCurrency.usd) return formatDecimalAmount(amount);
+    return MoneyFormat.grouped(amount);
+  }
+
+  double? _parse(String text) {
+    if (_view == MoneyCurrency.usd) return parseDollarRate(text);
+    return MoneyFormat.parse(text)?.toDouble();
+  }
+
+  OrderPayment _newPayment(double amount) {
+    return OrderPayment(
+      amount: amount,
+      createdAt: DateTime.now().toUtc(),
+      currency: _view,
+      exchangeRate: _rate,
+    );
+  }
+
   void _addPending() {
-    final amount = MoneyFormat.parse(_payment.text) ?? 0;
+    final amount = _parse(_payment.text) ?? 0;
     if (amount <= 0) return;
     setState(() {
-      _payments.add(
-        OrderPayment(amount: amount, createdAt: DateTime.now().toUtc()),
-      );
+      _payments.add(_newPayment(amount));
       _payment.clear();
     });
   }
 
   void _save() {
-    final pending = MoneyFormat.parse(_payment.text) ?? 0;
+    final pending = _parse(_payment.text) ?? 0;
     final payments = [..._payments];
-    if (pending > 0) {
-      payments.add(
-        OrderPayment(amount: pending, createdAt: DateTime.now().toUtc()),
-      );
-    }
+    if (pending > 0) payments.add(_newPayment(pending));
+    final typed = _parse(_sena.text) ?? 0;
+    final shown = widget.order.shownSena(_view, currentRate: _rate);
+    final unchanged = widget.order.hasSena && (typed - shown).abs() < 0.005;
     Navigator.pop(context, (
-      sena: MoneyFormat.parse(_sena.text) ?? 0,
+      sena: unchanged ? (widget.order.sena ?? 0) : typed,
+      currency: unchanged ? widget.order.senaCurrency : _view,
       payments: payments,
     ));
   }
@@ -415,11 +464,13 @@ class _EditOrderSenaDialogState extends State<_EditOrderSenaDialog> {
               key: const ValueKey('edit-order-sena-field'),
               controller: _sena,
               autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [MoneyFormat.inputFormatter],
-              decoration: const InputDecoration(
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [_moneyFormatter(_view)],
+              decoration: InputDecoration(
                 labelText: 'Seña',
-                prefixText: '\$ ',
+                prefixText: _view == MoneyCurrency.usd ? 'US\$ ' : '\$ ',
               ),
               onSubmitted: (_) => _save(),
             ),
@@ -442,7 +493,7 @@ class _EditOrderSenaDialogState extends State<_EditOrderSenaDialog> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${DateFormatters.short.format(_payments[i].createdAt.toLocal())} · ${MoneyFormat.detailed(_payments[i].amount)}',
+                        '${DateFormatters.short.format(_payments[i].createdAt.toLocal())} · ${formatOrderAmount(_payments[i].shownAmount(_view, currentRate: _rate), _view)}',
                       ),
                     ),
                     IconButton(
@@ -458,11 +509,13 @@ class _EditOrderSenaDialogState extends State<_EditOrderSenaDialog> {
             TextField(
               key: const ValueKey('edit-order-payment-field'),
               controller: _payment,
-              keyboardType: TextInputType.number,
-              inputFormatters: [MoneyFormat.inputFormatter],
-              decoration: const InputDecoration(
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [_moneyFormatter(_view)],
+              decoration: InputDecoration(
                 labelText: 'Nuevo pago',
-                prefixText: '\$ ',
+                prefixText: _view == MoneyCurrency.usd ? 'US\$ ' : '\$ ',
               ),
               onSubmitted: (_) => _addPending(),
             ),
@@ -511,16 +564,17 @@ class CancelOrderButton extends StatelessWidget {
 
 Future<void> closeOrderFlow(BuildContext context, DraftOrder order) async {
   if (order.lines.isEmpty || order.isClosed) return;
-  final store = context.read<AppStore>();
-  final initialSena = order.sena ?? store.senaAmount;
-  final sena = await showDialog<double>(
+  final result = await showDialog<({double amount, MoneyCurrency currency})>(
     context: context,
-    builder: (context) =>
-        _CloseOrderDialog(order: order, initialSena: initialSena),
+    builder: (context) => _CloseOrderDialog(order: order),
   );
-  if (sena == null || !context.mounted) return;
+  if (result == null || !context.mounted) return;
   final orderId = order.id;
-  final ok = context.read<AppStore>().closeOrder(orderId, sena: sena);
+  final ok = context.read<AppStore>().closeOrder(
+    orderId,
+    sena: result.amount,
+    senaCurrency: result.currency,
+  );
   if (!context.mounted) return;
   if (!ok) {
     AppSnackBar.show(
@@ -533,10 +587,9 @@ Future<void> closeOrderFlow(BuildContext context, DraftOrder order) async {
 }
 
 class _CloseOrderDialog extends StatefulWidget {
-  const _CloseOrderDialog({required this.order, required this.initialSena});
+  const _CloseOrderDialog({required this.order});
 
   final DraftOrder order;
-  final double initialSena;
 
   @override
   State<_CloseOrderDialog> createState() => _CloseOrderDialogState();
@@ -544,12 +597,28 @@ class _CloseOrderDialog extends StatefulWidget {
 
 class _CloseOrderDialogState extends State<_CloseOrderDialog> {
   late final TextEditingController _sena;
+  late final MoneyCurrency _view;
+  double? _rate;
 
   @override
   void initState() {
     super.initState();
+    final store = context.read<AppStore>();
+    _view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
+    _rate = store.dollarRate;
+    final shown = widget.order.hasSena
+        ? widget.order.shownSena(_view, currentRate: _rate)
+        : (MoneyQuote(
+                amount: store.senaAmount,
+              ).amountIn(_view, currentRate: _rate) ??
+              store.senaAmount);
     _sena = TextEditingController(
-      text: MoneyFormat.grouped(widget.initialSena),
+      text: _view == MoneyCurrency.usd
+          ? formatDecimalAmount(shown)
+          : MoneyFormat.grouped(shown),
     );
   }
 
@@ -560,11 +629,25 @@ class _CloseOrderDialogState extends State<_CloseOrderDialog> {
   }
 
   void _accept() {
-    Navigator.pop(context, MoneyFormat.parse(_sena.text) ?? 0);
+    final typed = _view == MoneyCurrency.usd
+        ? (parseDollarRate(_sena.text) ?? 0)
+        : (MoneyFormat.parse(_sena.text)?.toDouble() ?? 0);
+    if (widget.order.hasSena) {
+      final shown = widget.order.shownSena(_view, currentRate: _rate);
+      if ((typed - shown).abs() < 0.005) {
+        Navigator.pop(context, (
+          amount: widget.order.sena ?? 0,
+          currency: widget.order.senaCurrency,
+        ));
+        return;
+      }
+    }
+    Navigator.pop(context, (amount: typed, currency: _view));
   }
 
   @override
   Widget build(BuildContext context) {
+    final payments = _shownPayments(widget.order, _view, _rate);
     return AlertDialog(
       title: const Text('Cerrar pedido'),
       content: Column(
@@ -580,18 +663,18 @@ class _CloseOrderDialogState extends State<_CloseOrderDialog> {
           TextField(
             key: const ValueKey('order-sena-field'),
             controller: _sena,
-            keyboardType: TextInputType.number,
-            inputFormatters: [MoneyFormat.inputFormatter],
-            decoration: const InputDecoration(
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [_moneyFormatter(_view)],
+            decoration: InputDecoration(
               labelText: 'Seña',
-              prefixText: '\$ ',
+              prefixText: _view == MoneyCurrency.usd ? 'US\$ ' : '\$ ',
             ),
             onSubmitted: (_) => _accept(),
           ),
           if (widget.order.hasPayments) ...[
             const SizedBox(height: 12),
             Text(
-              'Pagos cargados: ${MoneyFormat.detailed(widget.order.paymentsTotal)}. Se mantienen al cerrar.',
+              'Pagos cargados: ${formatOrderAmount(payments, _view)}. Se mantienen al cerrar.',
             ),
           ],
         ],
@@ -609,6 +692,22 @@ class _CloseOrderDialogState extends State<_CloseOrderDialog> {
       ],
     );
   }
+}
+
+TextInputFormatter _moneyFormatter(MoneyCurrency view) {
+  if (view == MoneyCurrency.usd) {
+    return FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'));
+  }
+  return MoneyFormat.inputFormatter;
+}
+
+double _shownPayments(DraftOrder order, MoneyCurrency view, double? rate) {
+  var sum = 0.0;
+  for (final payment in order.payments) {
+    if (payment.amount <= 0) continue;
+    sum += payment.shownAmount(view, currentRate: rate);
+  }
+  return sum;
 }
 
 Future<void> reopenOrderFlow(BuildContext context, DraftOrder order) async {
@@ -734,12 +833,17 @@ Future<void> resetOrderStockFlow(BuildContext context, DraftOrder order) async {
 
 Future<void> sendOrderWhatsApp(BuildContext context, DraftOrder order) async {
   if (order.lines.isEmpty) return;
-  final includeProductCode = context
-      .read<AppStore>()
-      .includeProductCodeInInvoice;
+  final store = context.read<AppStore>();
+  final view = moneyView(
+    showPricesInDollars: store.showPricesInDollars,
+    dollarRate: store.dollarRate,
+  );
   final ok = await OrderShare.openWhatsApp(
     order,
-    includeProductCode: includeProductCode,
+    includeProductCode: store.includeProductCodeInInvoice,
+    view: view,
+    dollarRate: store.dollarRate,
+    liveOf: store.productById,
   );
   if (!context.mounted) return;
   if (!ok) {

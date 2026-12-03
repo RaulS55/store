@@ -4,6 +4,42 @@ const maxCompanyNameLength = 80;
 const maxCompanySocialLength = 120;
 const maxCompanySocialAccounts = 8;
 
+/// A usable peso value for one dollar, or null when it is missing or not positive.
+double? normalizeDollarRate(double? value) {
+  if (value == null || !value.isFinite || value <= 0) return null;
+  return (value * 100).round() / 100;
+}
+
+/// `1500` and `1.500` are 1500. `1.495,50` and `1495.50` keep two decimals.
+double? parseDollarRate(String raw) {
+  var text = raw.trim().replaceAll(' ', '').replaceAll(r'$', '');
+  if (text.isEmpty) return null;
+  if (text.contains(',')) {
+    text = text.replaceAll('.', '').replaceAll(',', '.');
+  } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(text)) {
+    text = text.replaceAll('.', '');
+  }
+  return normalizeDollarRate(double.tryParse(text));
+}
+
+/// Groups thousands with a dot and decimals with a comma.
+String formatDollarRate(double value) {
+  final rate = normalizeDollarRate(value);
+  if (rate == null) return '';
+  final cents = (rate * 100).round();
+  final whole = cents ~/ 100;
+  final fraction = cents.abs() % 100;
+  final digits = whole.abs().toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    final remaining = digits.length - i;
+    if (i > 0 && remaining % 3 == 0) buffer.write('.');
+    buffer.write(digits[i]);
+  }
+  if (fraction == 0) return buffer.toString();
+  return '$buffer,${fraction.toString().padLeft(2, '0')}';
+}
+
 enum CompanyRubro {
   ropa('Ropa'),
   calzado('Calzado'),
@@ -45,9 +81,14 @@ class Company {
     List<String> instagram = const [],
     List<String> tiktok = const [],
     List<String> facebook = const [],
+    double? dollarRate,
+    bool showPricesInDollars = false,
   }) : instagram = normalizeSocialAccounts(instagram),
        tiktok = normalizeSocialAccounts(tiktok),
-       facebook = normalizeSocialAccounts(facebook);
+       facebook = normalizeSocialAccounts(facebook),
+       dollarRate = normalizeDollarRate(dollarRate),
+       showPricesInDollars =
+           showPricesInDollars && normalizeDollarRate(dollarRate) != null;
 
   final String id;
   final String name;
@@ -59,6 +100,8 @@ class Company {
   final List<String> instagram;
   final List<String> tiktok;
   final List<String> facebook;
+  final double? dollarRate;
+  final bool showPricesInDollars;
 
   String get whatsappDigits => (phone ?? '').replaceAll(RegExp(r'\D'), '');
 
@@ -72,6 +115,9 @@ class Company {
       socialProfileUrls(facebook, host: 'www.facebook.com');
 
   factory Company.fromMap(String id, Map<String, dynamic> map) {
+    final dollarRate = normalizeDollarRate(
+      (map['dollarRate'] as num?)?.toDouble(),
+    );
     return Company(
       id: id,
       name: (map['name'] as String? ?? '').trim(),
@@ -83,6 +129,8 @@ class Company {
       instagram: socialAccountsFromStorage(map['instagram']),
       tiktok: socialAccountsFromStorage(map['tiktok']),
       facebook: socialAccountsFromStorage(map['facebook']),
+      dollarRate: dollarRate,
+      showPricesInDollars: map['showPricesInDollars'] == true,
     );
   }
 
@@ -97,6 +145,8 @@ class Company {
       'instagram': storedSocialAccounts(instagram),
       'tiktok': storedSocialAccounts(tiktok),
       'facebook': storedSocialAccounts(facebook),
+      'dollarRate': dollarRate,
+      'showPricesInDollars': showPricesInDollars,
     };
   }
 
@@ -111,6 +161,8 @@ class Company {
     List<String>? instagram,
     List<String>? tiktok,
     List<String>? facebook,
+    Object? dollarRate = _unset,
+    bool? showPricesInDollars,
   }) {
     return Company(
       id: id ?? this.id,
@@ -123,6 +175,10 @@ class Company {
       instagram: instagram ?? this.instagram,
       tiktok: tiktok ?? this.tiktok,
       facebook: facebook ?? this.facebook,
+      dollarRate: identical(dollarRate, _unset)
+          ? this.dollarRate
+          : dollarRate as double?,
+      showPricesInDollars: showPricesInDollars ?? this.showPricesInDollars,
     );
   }
 }

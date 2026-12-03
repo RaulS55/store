@@ -1,4 +1,5 @@
 import 'lot.dart';
+import 'money.dart';
 import 'order.dart';
 import 'product.dart';
 import 'stock_layer.dart';
@@ -109,6 +110,8 @@ LotStats computeLotStats({
   required List<Product> products,
   required List<DraftOrder> openOrders,
   required List<DraftOrder> closedOrders,
+  MoneyCurrency view = MoneyCurrency.ars,
+  double? currentRate,
 }) {
   final live = <String, Product>{};
   for (final product in products) {
@@ -124,7 +127,7 @@ LotStats computeLotStats({
     final units = product.unitsInLot(lot.id);
     if (units <= 0) continue;
     availableUnits += units;
-    availableValue += product.sellingPrice * units;
+    availableValue += _shown(product.sellingQuote, view, currentRate) * units;
     _tallyCategory(categoryCounts, product).available += units;
     for (final variant in product.variants) {
       var sizeUnits = 0;
@@ -158,7 +161,9 @@ LotStats computeLotStats({
       reservedUnits += units;
       _tally(sizeCounts, hold.size).reserved += units;
       _tallyCategory(categoryCounts, product).reserved += units;
-      final unitPrice = line?.unitPrice ?? product.sellingPrice;
+      final unitPrice = line == null
+          ? _shown(product.sellingQuote, view, currentRate)
+          : _lineUnit(line, view, currentRate);
       reservedValue += unitPrice * units;
     }
   }
@@ -184,18 +189,29 @@ LotStats computeLotStats({
       soldUnits += units;
       _tally(sizeCounts, line.variant.size).sold += units;
       _tallyCategory(categoryCounts, product).sold += units;
-      soldValue += line.unitPrice * units;
+      soldValue += _lineUnit(line, view, currentRate) * units;
     }
   }
 
   final appSales = soldValue;
-  final recovered = appSales + lot.soldElsewhere;
+  final elsewhere = lot.shownSoldElsewhere(view, currentRate: currentRate);
+  final cost = lot.shownCost(view, currentRate: currentRate);
+  final recovered = appSales + elsewhere;
   final garmentValue = availableValue + reservedValue + appSales;
-  final expectedValue = garmentValue + lot.soldElsewhere;
+  final expectedValue = garmentValue + elsewhere;
   final quantity = lot.quantity;
-  final unitPrice = quantity != null && quantity > 0
-      ? lot.derivedUnitCost
-      : null;
+  final rawUnit = quantity != null && quantity > 0 ? lot.derivedUnitCost : null;
+  final unitPrice = rawUnit == null
+      ? null
+      : _shown(
+          MoneyQuote(
+            amount: rawUnit,
+            currency: lot.costCurrency,
+            frozenRate: lot.costExchangeRate,
+          ),
+          view,
+          currentRate,
+        );
 
   return LotStats(
     garmentUnits: availableUnits + reservedUnits + soldUnits,
@@ -210,9 +226,27 @@ LotStats computeLotStats({
     availableValue: availableValue,
     garmentValue: garmentValue,
     expectedValue: expectedValue,
-    recoveryRemainingPercent: _remainingPercent(lot.cost, recovered),
-    currentProfit: recovered > lot.cost ? recovered - lot.cost : 0,
-    expectedProfit: expectedValue > lot.cost ? expectedValue - lot.cost : 0,
+    recoveryRemainingPercent: _remainingPercent(cost, recovered),
+    currentProfit: recovered > cost ? recovered - cost : 0,
+    expectedProfit: expectedValue > cost ? expectedValue - cost : 0,
+  );
+}
+
+double _shown(MoneyQuote quote, MoneyCurrency view, double? currentRate) {
+  return quote.amountIn(view, currentRate: currentRate) ?? quote.amount;
+}
+
+double _lineUnit(OrderLine line, MoneyCurrency view, double? currentRate) {
+  if (line.priceFrozen || line.hasCustomPrice) {
+    return line.shownUnitPrice(view, currentRate: currentRate);
+  }
+  return _shown(
+    MoneyQuote(
+      amount: line.product.sellingPrice,
+      currency: line.product.priceCurrency,
+    ),
+    view,
+    currentRate,
   );
 }
 

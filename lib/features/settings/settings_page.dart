@@ -15,6 +15,7 @@ import '../../models/company.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_snack_bar.dart';
 import 'company_brand_settings.dart';
+import 'dollar_rate_sheet.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, this.pickLogo = pickGalleryImages});
@@ -69,10 +70,8 @@ class SettingsPage extends StatelessWidget {
             const Divider(),
             const _InvoiceProductCodeSettings(),
             const _InvoiceCustomerNameSettings(),
-            const ListTile(
-              title: Text('Moneda'),
-              subtitle: Text('Pesos argentinos (ARS)'),
-            ),
+            const Divider(),
+            const _DollarSettings(),
             const ListTile(
               title: Text('Datos'),
               subtitle: Text(
@@ -512,6 +511,192 @@ class _SenaSettingsState extends State<_SenaSettings> {
               prefixText: '\$ ',
             ),
             onSubmitted: (_) => _commitAmount(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DollarView {
+  const _DollarView(this.rate, this.show, this.canEdit);
+
+  final double? rate;
+  final bool show;
+  final bool canEdit;
+}
+
+class _DollarSettings extends StatefulWidget {
+  const _DollarSettings();
+
+  @override
+  State<_DollarSettings> createState() => _DollarSettingsState();
+}
+
+class _DollarSettingsState extends State<_DollarSettings> {
+  late final TextEditingController _rate;
+  late final FocusNode _focus;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final rate = _stored(context).rate;
+    _rate = TextEditingController(
+      text: rate == null ? '' : formatDollarRate(rate),
+    );
+    _focus = FocusNode()..addListener(_onFocusChange);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChange);
+    _focus.dispose();
+    _rate.dispose();
+    super.dispose();
+  }
+
+  _DollarView _stored(BuildContext context, {bool watch = false}) {
+    SessionStore? session;
+    try {
+      session = watch
+          ? context.watch<SessionStore>()
+          : context.read<SessionStore>();
+    } on ProviderNotFoundException {
+      session = null;
+    }
+    final company = session?.company;
+    if (company != null) {
+      return _DollarView(
+        company.dollarRate,
+        company.showPricesInDollars,
+        session!.canEditCompanySettings,
+      );
+    }
+    final store = watch ? context.watch<AppStore>() : context.read<AppStore>();
+    final canEdit = session == null || session.canEditCompanySettings;
+    return _DollarView(store.dollarRate, store.showPricesInDollars, canEdit);
+  }
+
+  void _onFocusChange() {
+    if (!_focus.hasFocus) {
+      unawaited(_commitRate());
+    }
+  }
+
+  Future<void> _save({required double? rate, required bool show}) async {
+    if (_saving) return;
+    final nextRate = normalizeDollarRate(rate);
+    final nextShow = show && nextRate != null;
+    SessionStore? session;
+    try {
+      session = context.read<SessionStore>();
+    } on ProviderNotFoundException {
+      session = null;
+    }
+    setState(() => _saving = true);
+    try {
+      if (session != null) {
+        await session.setCompanyDollar(
+          dollarRate: nextRate,
+          showPricesInDollars: nextShow,
+        );
+      }
+      if (!mounted) return;
+      context.read<AppStore>().applyDollarSettings(
+        dollarRate: nextRate,
+        showPricesInDollars: nextShow,
+      );
+      _rate.text = nextRate == null ? '' : formatDollarRate(nextRate);
+    } on SessionException catch (error) {
+      if (!mounted) return;
+      final stored = _stored(context).rate;
+      _rate.text = stored == null ? '' : formatDollarRate(stored);
+      AppSnackBar.show(context, content: Text(error.message));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _commitRate() async {
+    final stored = _stored(context);
+    final parsed = parseDollarRate(_rate.text);
+    final cleared = _rate.text.trim().isEmpty;
+    if (!cleared && parsed == null) {
+      _rate.text = stored.rate == null ? '' : formatDollarRate(stored.rate!);
+      return;
+    }
+    if (parsed == stored.rate) {
+      _rate.text = parsed == null ? '' : formatDollarRate(parsed);
+      return;
+    }
+    await _save(rate: parsed, show: stored.show);
+  }
+
+  Future<void> _toggle(bool value) async {
+    final stored = _stored(context);
+    if (!value) {
+      await _save(
+        rate: stored.rate ?? parseDollarRate(_rate.text),
+        show: false,
+      );
+      return;
+    }
+    final typed = parseDollarRate(_rate.text);
+    final rate = typed ?? stored.rate;
+    if (rate != null) {
+      await _save(rate: rate, show: true);
+      return;
+    }
+    final entered = await showDollarRateSheet(context);
+    if (!mounted || entered == null) return;
+    await _save(rate: entered, show: true);
+  }
+
+  String _subtitle(_DollarView view) {
+    final rate = view.rate;
+    if (rate == null) {
+      return 'Sin cotización, los precios siguen en pesos.';
+    }
+    final formatted = formatDollarRate(rate);
+    if (view.show) {
+      return 'Cotización $formatted. La vista de precios queda en dólares.';
+    }
+    return 'Cotización $formatted. La vista de precios queda en pesos.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = _stored(context, watch: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          value: view.show,
+          onChanged: view.canEdit && !_saving
+              ? (value) => unawaited(_toggle(value))
+              : null,
+          title: const Text('Ver precios en dólares'),
+          subtitle: Text(_subtitle(view)),
+          activeTrackColor: AppColors.terracotta,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: TextField(
+            key: const ValueKey('dollar-rate'),
+            controller: _rate,
+            focusNode: _focus,
+            enabled: view.canEdit && !_saving,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
+            decoration: const InputDecoration(
+              labelText: 'Valor del dólar',
+              hintText: 'Ej. 1.500',
+              prefixText: r'$ ',
+            ),
+            onSubmitted: (_) => unawaited(_commitRate()),
           ),
         ),
       ],

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
 import '../../data/invoice_pdf.dart';
+import '../../data/money.dart';
+import '../../models/company.dart';
 import '../../models/order.dart';
 import '../../models/product.dart';
 import '../../theme/tokens.dart';
@@ -555,6 +558,19 @@ class _SearchHits extends StatelessWidget {
   }
 }
 
+String _searchPrice(BuildContext context, Product product) {
+  final store = context.watch<AppStore>();
+  final view = moneyView(
+    showPricesInDollars: store.showPricesInDollars,
+    dollarRate: store.dollarRate,
+  );
+  final shown =
+      product.listQuote.amountIn(view, currentRate: store.dollarRate) ??
+      product.price;
+  if (view == MoneyCurrency.usd) return formatQuotedAmount(shown, view);
+  return MoneyFormat.compact(shown);
+}
+
 class _HitTile extends StatelessWidget {
   const _HitTile({
     required this.product,
@@ -579,8 +595,8 @@ class _HitTile extends StatelessWidget {
       ),
       title: Text(product.name),
       subtitle: product.onSale
-          ? OfferPrice(product: product, prefix: product.sku)
-          : Text('${product.sku} · ${MoneyFormat.compact(product.price)}'),
+          ? OfferPrice(product: product, prefix: product.sku, quote: true)
+          : Text('${product.sku} · ${_searchPrice(context, product)}'),
       trailing: const Icon(Icons.add, color: AppColors.terracotta),
     );
   }
@@ -723,6 +739,10 @@ class _LineTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final available = store.lineSellableStock(orderId, line);
     final outOfStock = !readOnly && available <= 0;
@@ -808,7 +828,16 @@ class _LineTile extends StatelessWidget {
                     : () => _editLineUnitPrice(context, orderId, line),
               ),
               Text(
-                MoneyFormat.detailed(line.lineTotal),
+                formatOrderAmount(
+                  line.shownLineTotal(
+                    view,
+                    currentRate: store.dollarRate,
+                    live: line.priceFrozen || line.hasCustomPrice
+                        ? null
+                        : store.productById(line.product.id),
+                  ),
+                  view,
+                ),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ],
@@ -837,9 +866,25 @@ class _LineUnitPrice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final price = line.product.onSale && !line.hasCustomPrice
+    final store = context.watch<AppStore>();
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
+    final live = line.priceFrozen ? null : store.productById(line.product.id);
+    final shown = line.shownUnitPrice(
+      view,
+      currentRate: store.dollarRate,
+      live: line.hasCustomPrice ? null : live,
+    );
+    final followsOffer =
+        !line.priceFrozen &&
+        !line.hasCustomPrice &&
+        (live ?? line.product).onSale;
+    final price = followsOffer
         ? OfferPrice(
-            product: line.product,
+            product: live ?? line.product,
+            quote: true,
             alignment: CrossAxisAlignment.end,
             saleStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: AppColors.terracotta,
@@ -847,12 +892,12 @@ class _LineUnitPrice extends StatelessWidget {
             ),
           )
         : Text(
-            MoneyFormat.detailed(line.unitPrice),
+            formatOrderAmount(shown, view),
             style: Theme.of(context).textTheme.bodySmall,
           );
     final listHint = line.hasCustomPrice
         ? Text(
-            'Lista: ${MoneyFormat.detailed(line.listPrice)}',
+            'Lista: ${formatOrderAmount(line.shownListPrice(view, currentRate: store.dollarRate), view)}',
             style: Theme.of(
               context,
             ).textTheme.labelSmall?.copyWith(color: AppColors.mutedText),
@@ -861,7 +906,7 @@ class _LineUnitPrice extends StatelessWidget {
     if (readOnly || onEdit == null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.end,
-        children: [price, if (listHint != null) listHint],
+        children: [price, ?listHint],
       );
     }
     return InkWell(
@@ -885,7 +930,7 @@ class _LineUnitPrice extends StatelessWidget {
                 ),
               ],
             ),
-            if (listHint != null) listHint,
+            ?listHint,
           ],
         ),
       ),
@@ -898,12 +943,17 @@ Future<void> _editLineUnitPrice(
   String orderId,
   OrderLine line,
 ) async {
-  final result = await showDialog<double>(
+  final result = await showDialog<({double price, MoneyCurrency currency})>(
     context: context,
     builder: (context) => _EditLinePriceDialog(line: line),
   );
   if (result == null || !context.mounted) return;
-  context.read<AppStore>().setLineUnitPrice(orderId, line.lineKey, result);
+  context.read<AppStore>().setLineUnitPrice(
+    orderId,
+    line.lineKey,
+    result.price,
+    currency: result.currency,
+  );
 }
 
 class _EditLinePriceDialog extends StatefulWidget {
@@ -917,12 +967,27 @@ class _EditLinePriceDialog extends StatefulWidget {
 
 class _EditLinePriceDialogState extends State<_EditLinePriceDialog> {
   late final TextEditingController _controller;
+  late final MoneyCurrency _view;
 
   @override
   void initState() {
     super.initState();
+    final store = context.read<AppStore>();
+    _view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
+    final shown = widget.line.shownUnitPrice(
+      _view,
+      currentRate: store.dollarRate,
+      live: widget.line.priceFrozen
+          ? null
+          : store.productById(widget.line.product.id),
+    );
     _controller = TextEditingController(
-      text: MoneyFormat.grouped(widget.line.unitPrice),
+      text: _view == MoneyCurrency.usd
+          ? formatDecimalAmount(shown)
+          : MoneyFormat.grouped(shown),
     );
   }
 
@@ -932,8 +997,23 @@ class _EditLinePriceDialogState extends State<_EditLinePriceDialog> {
     super.dispose();
   }
 
+  double _catalogAmount(double amount, double? rate) {
+    return MoneyQuote(
+          amount: amount,
+          currency: widget.line.product.priceCurrency,
+          frozenRate: widget.line.priceFrozen ? widget.line.exchangeRate : null,
+        ).amountIn(_view, currentRate: rate) ??
+        amount;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final list = _catalogAmount(widget.line.product.price, store.dollarRate);
+    final offer = _catalogAmount(
+      widget.line.product.sellingPrice,
+      store.dollarRate,
+    );
     return AlertDialog(
       title: const Text('Precio de venta'),
       content: Column(
@@ -941,7 +1021,7 @@ class _EditLinePriceDialogState extends State<_EditLinePriceDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Lista: ${MoneyFormat.detailed(widget.line.listPrice)}',
+            'Lista: ${formatOrderAmount(list, _view)}',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
@@ -949,7 +1029,7 @@ class _EditLinePriceDialogState extends State<_EditLinePriceDialog> {
           if (widget.line.product.onSale) ...[
             const SizedBox(height: 4),
             Text(
-              'Oferta: ${MoneyFormat.detailed(widget.line.product.sellingPrice)}',
+              'Oferta: ${formatOrderAmount(offer, _view)}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: AppColors.terracotta,
                 fontWeight: FontWeight.w700,
@@ -961,9 +1041,16 @@ class _EditLinePriceDialogState extends State<_EditLinePriceDialog> {
             key: const ValueKey('line-unit-price-field'),
             controller: _controller,
             autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [MoneyFormat.inputFormatter],
-            decoration: const InputDecoration(hintText: 'Ej. 12.500'),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              _view == MoneyCurrency.usd
+                  ? FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+                  : MoneyFormat.inputFormatter,
+            ],
+            decoration: InputDecoration(
+              hintText: _view == MoneyCurrency.usd ? 'Ej. 15,50' : 'Ej. 12.500',
+              prefixText: _view == MoneyCurrency.usd ? 'US\$ ' : '\$ ',
+            ),
           ),
         ],
       ),
@@ -974,9 +1061,11 @@ class _EditLinePriceDialogState extends State<_EditLinePriceDialog> {
         ),
         FilledButton(
           onPressed: () {
-            final parsed = MoneyFormat.parse(_controller.text);
+            final parsed = _view == MoneyCurrency.usd
+                ? parseDollarRate(_controller.text)
+                : MoneyFormat.parse(_controller.text)?.toDouble();
             if (parsed == null) return;
-            Navigator.pop(context, parsed);
+            Navigator.pop(context, (price: parsed, currency: _view));
           },
           style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
           child: const Text('Guardar'),

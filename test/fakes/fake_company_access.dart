@@ -348,6 +348,19 @@ class FakeCompanyAccess implements CompanyAccess {
     );
   }
 
+  @override
+  Future<void> updateCompanyDollar(
+    String companyId, {
+    required double? dollarRate,
+    required bool showPricesInDollars,
+  }) async {
+    final company = _requireCompany(companyId);
+    companies[companyId] = company.copyWith(
+      dollarRate: dollarRate,
+      showPricesInDollars: showPricesInDollars,
+    );
+  }
+
   Company _requireCompany(String companyId) {
     final company = companies[companyId];
     if (company == null) {

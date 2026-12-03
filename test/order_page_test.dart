@@ -241,6 +241,9 @@ void main() {
               includeCustomerName,
               businessName,
               sharePositionOrigin,
+              view,
+              dollarRate,
+              liveOf,
             }) async {
               shared = value;
               includeCode = includeProductCode;
@@ -394,6 +397,9 @@ void main() {
               includeCustomerName,
               businessName,
               sharePositionOrigin,
+              view,
+              dollarRate,
+              liveOf,
             }) async {
               shared = true;
               return true;

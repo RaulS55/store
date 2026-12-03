@@ -9,6 +9,7 @@ import '../models/filters.dart';
 import '../models/map_value.dart';
 import '../models/order.dart';
 import '../models/product.dart';
+import '../models/money.dart';
 import '../models/product_filter.dart';
 import '../models/record_source.dart';
 import 'catalog_request_access.dart';
@@ -171,6 +172,7 @@ class CatalogGuestStore extends ChangeNotifier implements ProductFilterHost {
           chipAudience: chipAudience,
           filters: filters,
           catalogSizes: allSizes,
+          dollarRate: company?.dollarRate,
         ))
           product,
     ]..sort(compareProductsByUpdate);
@@ -210,14 +212,33 @@ class CatalogGuestStore extends ChangeNotifier implements ProductFilterHost {
 
   int get cartCount => cartLines.fold(0, (sum, line) => sum + line.quantity);
 
+  double linePesos(OrderLine line) {
+    final rate = company?.dollarRate;
+    return line.shownLineTotal(
+      MoneyCurrency.ars,
+      currentRate: rate,
+      live: line.priceFrozen || line.hasCustomPrice
+          ? null
+          : productById(line.product.id),
+    );
+  }
+
+  double lineListPesos(OrderLine line) {
+    final rate = company?.dollarRate;
+    final unit =
+        line.product.listQuote.amountIn(MoneyCurrency.ars, currentRate: rate) ??
+        line.listPrice;
+    return unit * line.quantity;
+  }
+
   double get pendingTotal =>
-      pendingCartLines.fold(0, (sum, line) => sum + line.lineTotal);
+      pendingCartLines.fold(0, (sum, line) => sum + linePesos(line));
 
   double get awaitingTotal =>
-      awaitingCartLines.fold(0, (sum, line) => sum + line.lineTotal);
+      awaitingCartLines.fold(0, (sum, line) => sum + linePesos(line));
 
   double get requestedTotal =>
-      requestedCartLines.fold(0, (sum, line) => sum + line.lineTotal);
+      requestedCartLines.fold(0, (sum, line) => sum + linePesos(line));
 
   double get cartTotal => pendingTotal + awaitingTotal + requestedTotal;
 
@@ -496,6 +517,8 @@ class CatalogGuestStore extends ChangeNotifier implements ProductFilterHost {
       updated: updated,
       addedLines: addedLines,
       awaitingApproval: true,
+      dollarRate: _company?.dollarRate,
+      liveOf: productById,
     );
     return CatalogSubmitResult(
       order: preview,

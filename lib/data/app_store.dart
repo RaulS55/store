@@ -23,6 +23,7 @@ import 'formatters.dart';
 import 'image_access.dart';
 import 'image_compress.dart';
 import 'lot_access.dart';
+import 'money.dart';
 import 'order_access.dart';
 import 'product_access.dart';
 import 'product_filter_host.dart';
@@ -114,6 +115,13 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   bool includeCustomerNameInInvoice = false;
   double senaAmount = 0;
   CompanyRubro rubro = CompanyRubro.ambos;
+  double? dollarRate;
+  bool showPricesInDollars = false;
+
+  MoneyCurrency get _priceView => moneyView(
+    showPricesInDollars: showPricesInDollars,
+    dollarRate: dollarRate,
+  );
 
   ProductImageCache get imageCache => _imageCache;
 
@@ -597,9 +605,19 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
             filters: filters,
             listOutOfStock: true,
             catalogSizes: allSizes,
+            priceView: _priceView,
+            dollarRate: dollarRate,
           ),
         )
         .toList();
+
+    double shownPrice(Product product) {
+      return product.sellingQuote.amountIn(
+            _priceView,
+            currentRate: dollarRate,
+          ) ??
+          product.sellingPrice;
+    }
 
     list.sort((a, b) {
       switch (sort) {
@@ -608,9 +626,9 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
         case StockSort.name:
           return a.name.compareTo(b.name);
         case StockSort.priceAsc:
-          return a.sellingPrice.compareTo(b.sellingPrice);
+          return shownPrice(a).compareTo(shownPrice(b));
         case StockSort.priceDesc:
-          return b.sellingPrice.compareTo(a.sellingPrice);
+          return shownPrice(b).compareTo(shownPrice(a));
         case StockSort.stockAsc:
           return a.stock.compareTo(b.stock);
       }
@@ -711,15 +729,25 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   }
 
   LotStats statsForLot(Lot lot) {
+    final view = moneyView(
+      showPricesInDollars: showPricesInDollars,
+      dollarRate: dollarRate,
+    );
     return computeLotStats(
       lot: lot,
       products: _products,
       openOrders: orders,
       closedOrders: closedOrders,
+      view: view,
+      currentRate: dollarRate,
     );
   }
 
   CompanyStats statsForCompany({DateTime? from, DateTime? to}) {
+    final view = moneyView(
+      showPricesInDollars: showPricesInDollars,
+      dollarRate: dollarRate,
+    );
     return computeCompanyStats(
       products: _products,
       openOrders: orders,
@@ -728,6 +756,8 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       expenses: _expenses,
       from: from,
       to: to,
+      view: view,
+      currentRate: dollarRate,
     );
   }
 
@@ -801,12 +831,33 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     notifyListeners();
   }
 
-  bool setOrderSena(String orderId, double amount) {
+  bool setOrderSena(
+    String orderId,
+    double amount, {
+    MoneyCurrency currency = MoneyCurrency.ars,
+  }) {
     final order = orderById(orderId);
     if (order == null || !order.isActive) return false;
     final next = _normalizeSena(amount);
-    if (order.sena == next) return true;
+    final nextCurrency = next > 0 ? currency : MoneyCurrency.ars;
+    final double? nextRate;
+    if (next <= 0) {
+      nextRate = null;
+    } else if (order.sena == next &&
+        order.senaCurrency == nextCurrency &&
+        order.senaExchangeRate != null) {
+      nextRate = order.senaExchangeRate;
+    } else {
+      nextRate = dollarRate;
+    }
+    if (order.sena == next &&
+        order.senaCurrency == nextCurrency &&
+        order.senaExchangeRate == nextRate) {
+      return true;
+    }
     order.sena = next;
+    order.senaCurrency = nextCurrency;
+    order.senaExchangeRate = nextRate;
     notifyListeners();
     unawaited(_persistOrder(order));
     return true;
@@ -821,6 +872,8 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
           OrderPayment(
             amount: _normalizeSena(payment.amount),
             createdAt: payment.createdAt.toUtc(),
+            currency: payment.currency,
+            exchangeRate: payment.exchangeRate ?? dollarRate,
           ),
     ];
     if (_samePayments(order.payments, next)) return true;
@@ -830,6 +883,18 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     notifyListeners();
     unawaited(_persistOrder(order));
     return true;
+  }
+
+  void applyDollarSettings({
+    required double? dollarRate,
+    required bool showPricesInDollars,
+  }) {
+    final rate = normalizeDollarRate(dollarRate);
+    final show = showPricesInDollars && rate != null;
+    if (this.dollarRate == rate && this.showPricesInDollars == show) return;
+    this.dollarRate = rate;
+    this.showPricesInDollars = show;
+    notifyListeners();
   }
 
   void setRubro(CompanyRubro next) {
@@ -1329,8 +1394,102 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     for (var i = 0; i < current.length; i++) {
       if (current[i].amount != next[i].amount) return false;
       if (current[i].createdAt != next[i].createdAt) return false;
+      if (current[i].currency != next[i].currency) return false;
+      if (current[i].exchangeRate != next[i].exchangeRate) return false;
     }
     return true;
+  }
+
+  bool _sameMoney(double left, double right) => (left - right).abs() < 0.005;
+
+  double _sellingBasis(OrderLine line, MoneyCurrency currency) {
+    final source = line.priceFrozen
+        ? line.product
+        : (productById(line.product.id) ?? line.product);
+    final rate = line.priceFrozen ? line.exchangeRate : dollarRate;
+    return MoneyQuote(
+          amount: source.sellingPrice,
+          currency: source.priceCurrency,
+          frozenRate: line.priceFrozen ? line.exchangeRate : null,
+        ).amountIn(currency, currentRate: rate) ??
+        source.sellingPrice;
+  }
+
+  OrderLine _pricedLine(
+    OrderLine line,
+    double? price, {
+    required MoneyCurrency currency,
+    required bool reserved,
+  }) {
+    final clearing =
+        price == null || _sameMoney(price, _sellingBasis(line, currency));
+    if (clearing) {
+      if (reserved) {
+        return line.copyWith(
+          priceFrozen: true,
+          exchangeRate: line.exchangeRate ?? dollarRate,
+          clearUnitPriceOverride: true,
+        );
+      }
+      return line.copyWith(
+        priceFrozen: false,
+        clearUnitPriceOverride: true,
+        clearExchangeRate: true,
+      );
+    }
+    final sameCurrency = currency == line.product.priceCurrency;
+    return line.copyWith(
+      unitPriceOverride: price,
+      overrideCurrency: sameCurrency ? null : currency,
+      clearOverrideCurrency: sameCurrency,
+      priceFrozen: true,
+      exchangeRate: line.priceFrozen ? line.exchangeRate : dollarRate,
+    );
+  }
+
+  OrderLine _freezeReservedLine(OrderLine line) {
+    if (line.priceFrozen) return line;
+    final live = productById(line.product.id);
+    return line.copyWith(
+      product: line.hasCustomPrice ? line.product : (live ?? line.product),
+      priceFrozen: true,
+      exchangeRate: dollarRate,
+    );
+  }
+
+  OrderLine _releaseLinePrice(OrderLine line) {
+    if (line.hasCustomPrice ||
+        (!line.priceFrozen && line.exchangeRate == null)) {
+      return line;
+    }
+    return line.copyWith(priceFrozen: false, clearExchangeRate: true);
+  }
+
+  List<OrderLine> _linesAfterStock(
+    DraftOrder order,
+    Map<String, StockReservation> desired,
+  ) {
+    return [
+      for (final line in order.lines)
+        if ((desired[line.lineKey]?.quantity ?? 0) > 0)
+          _freezeReservedLine(line)
+        else
+          _releaseLinePrice(line),
+    ];
+  }
+
+  bool _priceSnapshotChanged(List<OrderLine> before, List<OrderLine> after) {
+    if (before.length != after.length) return true;
+    for (var i = 0; i < before.length; i++) {
+      if (before[i].priceFrozen != after[i].priceFrozen) return true;
+      if (before[i].exchangeRate != after[i].exchangeRate) return true;
+      if (!identical(before[i].product, after[i].product) &&
+          before[i].product.toMap().toString() !=
+              after[i].product.toMap().toString()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> setCustomerPhone(String customerId, String phone) async {
@@ -1469,15 +1628,27 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     unawaited(_persistOrder(order));
   }
 
-  void setLineUnitPrice(String orderId, String lineKey, double? price) {
+  void setLineUnitPrice(
+    String orderId,
+    String lineKey,
+    double? price, {
+    MoneyCurrency currency = MoneyCurrency.ars,
+  }) {
     final order = orderById(orderId);
     if (order == null || order.isClosed) return;
     final index = order.lines.indexWhere((l) => l.lineKey == lineKey);
     if (index < 0) return;
     final line = order.lines[index];
-    final next = price == null || price == line.product.sellingPrice
-        ? line.copyWith(clearUnitPriceOverride: true)
-        : line.copyWith(unitPriceOverride: price);
+    if (price != null && (!price.isFinite || price < 0)) return;
+    final reserved =
+        (_mergedReservations(order.stockReservations)[lineKey]?.quantity ?? 0) >
+        0;
+    final next = _pricedLine(
+      line,
+      price,
+      currency: currency,
+      reserved: reserved,
+    );
     order.lines[index] = next;
     notifyListeners();
     unawaited(_persistOrder(order));
@@ -1497,6 +1668,14 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     final desired = _reservationsFromLines(order);
     final reserved = _mergedReservations(order.stockReservations);
     if (_sameReservations(desired, reserved)) {
+      final frozen = _linesAfterStock(order, desired);
+      if (_priceSnapshotChanged(order.lines, frozen)) {
+        order.lines
+          ..clear()
+          ..addAll(frozen);
+        notifyListeners();
+        unawaited(_persistOrder(order));
+      }
       return SaveStockResult.unchanged;
     }
 
@@ -1567,6 +1746,10 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       _commitLayers(product, entry.value, notify: false);
     }
     order.stockReservations = nextHolds;
+    final frozen = _linesAfterStock(order, desired);
+    order.lines
+      ..clear()
+      ..addAll(frozen);
     notifyListeners();
     unawaited(_persistOrder(order));
     return SaveStockResult.saved;
@@ -1577,16 +1760,33 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     if (order == null || !order.isActive) return false;
     if (order.stockReservations.isEmpty) return false;
     _returnReservedStock(order);
+    final released = [for (final line in order.lines) _releaseLinePrice(line)];
+    order.lines
+      ..clear()
+      ..addAll(released);
     notifyListeners();
     unawaited(_persistOrder(order));
     return true;
   }
 
-  bool closeOrder(String orderId, {double? sena}) {
+  bool closeOrder(String orderId, {double? sena, MoneyCurrency? senaCurrency}) {
     final order = orderById(orderId);
     if (order == null || order.isClosed || order.lines.isEmpty) return false;
     if (saveOrderStock(orderId) == SaveStockResult.insufficient) return false;
-    order.sena = _normalizeSena(sena ?? order.sena ?? 0);
+    final next = _normalizeSena(sena ?? order.sena ?? 0);
+    final currency = next > 0
+        ? (senaCurrency ?? order.senaCurrency)
+        : MoneyCurrency.ars;
+    final changed =
+        order.sena != next || (next > 0 && order.senaCurrency != currency);
+    order.sena = next;
+    if (next <= 0) {
+      order.senaCurrency = MoneyCurrency.ars;
+      order.senaExchangeRate = null;
+    } else if (changed || order.senaExchangeRate == null) {
+      order.senaCurrency = currency;
+      order.senaExchangeRate = dollarRate;
+    }
     order.status = OrderStatus.cerrado;
     order.closedAt = DateTime.now().toUtc();
     orders.removeWhere((item) => item.id == orderId);

@@ -1,5 +1,6 @@
 import 'expense.dart';
 import 'lot.dart';
+import 'money.dart';
 import 'order.dart';
 import 'product.dart';
 
@@ -82,6 +83,8 @@ CompanyStats computeCompanyStats({
   List<Expense> expenses = const [],
   DateTime? from,
   DateTime? to,
+  MoneyCurrency view = MoneyCurrency.ars,
+  double? currentRate,
 }) {
   final live = [
     for (final product in products)
@@ -92,7 +95,8 @@ CompanyStats computeCompanyStats({
   final availableUnits = live.fold(0, (sum, product) => sum + product.stock);
   final availableValue = live.fold<double>(
     0,
-    (sum, product) => sum + product.sellingPrice * product.stock,
+    (sum, product) =>
+        sum + _shown(product.sellingQuote, view, currentRate) * product.stock,
   );
 
   var reservedUnits = 0;
@@ -102,7 +106,7 @@ CompanyStats computeCompanyStats({
   var reservedRemaining = 0.0;
   for (final order in openOrders) {
     if (order.isDeleted || !order.isActive) continue;
-    reservedPaid += order.paid;
+    reservedPaid += order.shownPaid(view, currentRate: currentRate);
     var orderReserved = 0.0;
     final linesByKey = {for (final line in order.lines) line.lineKey: line};
     for (final hold in order.stockReservations) {
@@ -111,13 +115,16 @@ CompanyStats computeCompanyStats({
       reservedUnits += hold.quantity;
       final line = linesByKey[hold.key];
       final holdValue =
-          (line?.unitPrice ?? product.sellingPrice) * hold.quantity;
+          (line == null
+              ? _shown(product.sellingQuote, view, currentRate)
+              : _lineUnit(line, view, currentRate)) *
+          hold.quantity;
       reservedValue += holdValue;
       orderReserved += holdValue;
     }
     // A deposit can exceed this order's reserved clothes. That excess is
     // credit for the customer and does not reduce what other orders still owe.
-    final gap = orderReserved - order.paid;
+    final gap = orderReserved - order.shownPaid(view, currentRate: currentRate);
     if (gap < 0) {
       reservedCustomerCredit += -gap;
     } else {
@@ -132,14 +139,14 @@ CompanyStats computeCompanyStats({
     if (order.isDeleted || !order.isClosed) continue;
     for (final line in order.lines) {
       if (line.quantity <= 0) continue;
-      soldValueAllTime += line.lineTotal;
+      soldValueAllTime += _lineUnit(line, view, currentRate) * line.quantity;
     }
     final soldAt = order.closedAt ?? order.createdAt;
     if (!isWithinInclusiveRange(soldAt, from, to)) continue;
     for (final line in order.lines) {
       if (line.quantity <= 0) continue;
       soldUnits += line.quantity;
-      soldValue += line.lineTotal;
+      soldValue += _lineUnit(line, view, currentRate) * line.quantity;
     }
   }
 
@@ -147,14 +154,14 @@ CompanyStats computeCompanyStats({
   var soldElsewhere = 0.0;
   for (final lot in lots) {
     if (lot.isDeleted) continue;
-    lotCost += lot.cost;
-    soldElsewhere += lot.soldElsewhere;
+    lotCost += lot.shownCost(view, currentRate: currentRate);
+    soldElsewhere += lot.shownSoldElsewhere(view, currentRate: currentRate);
   }
 
   var otherExpenses = 0.0;
   for (final expense in expenses) {
     if (expense.isDeleted) continue;
-    otherExpenses += expense.amount;
+    otherExpenses += expense.shownAmount(view, currentRate: currentRate);
   }
 
   final expectedGross =
@@ -178,5 +185,23 @@ CompanyStats computeCompanyStats({
     expectedGross: expectedGross,
     expectedNet: expectedNet,
     expectedNetAfterExpenses: expectedNet - otherExpenses,
+  );
+}
+
+double _shown(MoneyQuote quote, MoneyCurrency view, double? currentRate) {
+  return quote.amountIn(view, currentRate: currentRate) ?? quote.amount;
+}
+
+double _lineUnit(OrderLine line, MoneyCurrency view, double? currentRate) {
+  if (line.priceFrozen || line.hasCustomPrice) {
+    return line.shownUnitPrice(view, currentRate: currentRate);
+  }
+  return _shown(
+    MoneyQuote(
+      amount: line.product.sellingPrice,
+      currency: line.product.priceCurrency,
+    ),
+    view,
+    currentRate,
   );
 }

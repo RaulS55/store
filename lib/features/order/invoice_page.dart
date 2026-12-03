@@ -3,11 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
-import '../../data/formatters.dart';
 import '../../data/invoice_document.dart';
 import '../../data/invoice_pdf.dart';
+import '../../data/money.dart';
 import '../../data/session_store.dart';
 import '../../models/order.dart';
+import '../../models/product.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_snack_bar.dart';
 import 'order_actions.dart';
@@ -18,6 +19,9 @@ typedef InvoiceDownloader =
       bool? includeProductCode,
       bool? includeCustomerName,
       String? businessName,
+      MoneyCurrency? view,
+      double? dollarRate,
+      Product? Function(String id)? liveOf,
     });
 
 class InvoicePage extends StatelessWidget {
@@ -36,6 +40,11 @@ class InvoicePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
     final order = store.orderById(orderId);
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
+    final rate = store.dollarRate;
     if (order == null) {
       return SafeArea(
         child: Center(
@@ -188,6 +197,8 @@ class InvoicePage extends StatelessWidget {
                           const SizedBox(height: 8),
                           for (final group in InvoiceDocument.groupedLines(
                             order.sortedLines,
+                            unitPriceOf: (line) =>
+                                line.shownUnitPrice(view, currentRate: rate),
                           )) ...[
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -238,7 +249,7 @@ class InvoicePage extends StatelessWidget {
                                 Expanded(
                                   flex: 2,
                                   child: Text(
-                                    MoneyFormat.detailed(group.unitPrice),
+                                    formatOrderAmount(group.unitPrice, view),
                                     textAlign: TextAlign.right,
                                     style: Theme.of(
                                       context,
@@ -248,7 +259,7 @@ class InvoicePage extends StatelessWidget {
                                 Expanded(
                                   flex: 2,
                                   child: Text(
-                                    MoneyFormat.detailed(group.total),
+                                    formatOrderAmount(group.total, view),
                                     textAlign: TextAlign.right,
                                     style: Theme.of(
                                       context,
@@ -264,31 +275,62 @@ class InvoicePage extends StatelessWidget {
                             _kv(
                               context,
                               'Subtotal',
-                              MoneyFormat.detailed(order.subtotal),
+                              formatOrderAmount(
+                                order.shownSubtotal(
+                                  view,
+                                  currentRate: rate,
+                                  liveOf: store.productById,
+                                ),
+                                view,
+                              ),
                             ),
                             _kv(
                               context,
                               order.ivaLabel,
-                              MoneyFormat.detailed(order.iva),
+                              formatOrderAmount(
+                                order.shownIva(
+                                  view,
+                                  currentRate: rate,
+                                  liveOf: store.productById,
+                                ),
+                                view,
+                              ),
                             ),
                           ],
                           _kv(
                             context,
                             'Total a facturar',
-                            MoneyFormat.detailed(order.total),
+                            formatOrderAmount(
+                              order.shownTotal(
+                                view,
+                                currentRate: rate,
+                                liveOf: store.productById,
+                              ),
+                              view,
+                            ),
                             emphasize: true,
                           ),
-                          for (final line in order.paidLines)
+                          for (final line in order.shownPaidLines(
+                            view,
+                            currentRate: rate,
+                          ))
                             _kv(
                               context,
                               line.label,
-                              MoneyFormat.detailed(line.amount),
+                              formatOrderAmount(line.amount, view),
                             ),
                           if (order.paidLines.isNotEmpty)
                             _kv(
                               context,
                               'Restante',
-                              MoneyFormat.detailed(order.remaining),
+                              formatOrderAmount(
+                                order.shownRemaining(
+                                  view,
+                                  currentRate: rate,
+                                  liveOf: store.productById,
+                                ),
+                                view,
+                              ),
                             ),
                         ],
                       ),
@@ -420,11 +462,19 @@ class _DownloadInvoiceButtonState extends State<_DownloadInvoiceButton> {
     setState(() => _busy = true);
     var ok = false;
     try {
+      final store = context.read<AppStore>();
+      final view = moneyView(
+        showPricesInDollars: store.showPricesInDollars,
+        dollarRate: store.dollarRate,
+      );
       ok = await widget.downloadInvoice(
         widget.order,
         includeProductCode: widget.includeProductCode,
         includeCustomerName: widget.includeCustomerName,
         businessName: context.read<SessionStore?>()?.company?.name,
+        view: view,
+        dollarRate: store.dollarRate,
+        liveOf: store.productById,
       );
     } catch (error, stack) {
       debugPrint('Invoice download failed: $error');

@@ -107,6 +107,10 @@ void main() {
     expect(company.phone, isNull);
     expect(company.toMap()['rubro'], 'ambos');
     expect(company.toMap()['phone'], isNull);
+    expect(company.dollarRate, isNull);
+    expect(company.showPricesInDollars, isFalse);
+    expect(company.toMap()['dollarRate'], isNull);
+    expect(company.toMap()['showPricesInDollars'], isFalse);
 
     final withPhone = Company.fromMap('co1', {
       'name': 'Moda Stock',
@@ -161,6 +165,52 @@ void main() {
     expect(
       footwear.copyWith(rubro: CompanyRubro.ropa).rubro,
       CompanyRubro.ropa,
+    );
+  });
+
+  test('dollar rate stays empty until a positive value is stored', () {
+    expect(parseDollarRate(''), isNull);
+    expect(parseDollarRate('0'), isNull);
+    expect(parseDollarRate('1.500'), 1500);
+    expect(parseDollarRate('1.495,50'), 1495.5);
+    expect(parseDollarRate('1495.50'), 1495.5);
+    expect(formatDollarRate(1500), '1.500');
+    expect(formatDollarRate(1495.5), '1.495,50');
+
+    final createdAt = DateTime.utc(2026, 3, 1);
+    final missing = Company.fromMap('co1', {
+      'name': 'Moda Stock',
+      'ownerId': 'u1',
+      'createdAt': createdAt,
+      'showPricesInDollars': true,
+    });
+    expect(missing.dollarRate, isNull);
+    expect(missing.showPricesInDollars, isFalse);
+
+    final priced = Company.fromMap('co1', {
+      'name': 'Moda Stock',
+      'ownerId': 'u1',
+      'createdAt': createdAt,
+      'dollarRate': 1500,
+      'showPricesInDollars': true,
+    });
+    expect(priced.dollarRate, 1500);
+    expect(priced.showPricesInDollars, isTrue);
+    expect(priced.toMap()['dollarRate'], 1500);
+
+    final cleared = priced.copyWith(dollarRate: null);
+    expect(cleared.dollarRate, isNull);
+    expect(cleared.showPricesInDollars, isFalse);
+
+    final hidden = priced.copyWith(showPricesInDollars: false);
+    expect(hidden.dollarRate, 1500);
+    expect(hidden.showPricesInDollars, isFalse);
+    expect(
+      Company.fromMap(
+        'co1',
+        hidden.toMap()..['createdAt'] = createdAt,
+      ).showPricesInDollars,
+      isFalse,
     );
   });
 

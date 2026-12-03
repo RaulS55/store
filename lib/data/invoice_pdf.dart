@@ -6,9 +6,10 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../models/order.dart';
+import '../models/product.dart';
 import 'download_file.dart';
-import 'formatters.dart';
 import 'invoice_document.dart';
+import 'money.dart';
 
 const _terracotta = PdfColor.fromInt(0xFFC45C3E);
 const _muted = PdfColor.fromInt(0xFF8A8F98);
@@ -20,10 +21,15 @@ Future<Uint8List> buildInvoicePdf(
   bool? includeProductCode,
   bool? includeCustomerName,
   String? businessName,
+  MoneyCurrency? view,
+  double? dollarRate,
+  Product? Function(String id)? liveOf,
 }) async {
+  final shownView = view ?? MoneyCurrency.ars;
   final showCode = includeProductCode ?? order.includeProductCodeInInvoice;
   final showCustomer =
       includeCustomerName ?? order.includeCustomerNameInInvoice;
+  String money(double value) => formatOrderAmount(value, shownView);
   final customer = order.customer;
   final doc = pw.Document();
 
@@ -66,25 +72,68 @@ Future<Uint8List> buildInvoicePdf(
           pw.SizedBox(height: 8),
           for (final group in InvoiceDocument.groupedLines(
             order.sortedLines,
+            unitPriceOf: (line) => line.shownUnitPrice(
+              shownView,
+              currentRate: dollarRate,
+              live: line.priceFrozen || line.hasCustomPrice
+                  ? null
+                  : liveOf?.call(line.product.id),
+            ),
           )) ...[
-            _groupRow(group, includeProductCode: showCode),
+            _groupRow(group, includeProductCode: showCode, view: shownView),
             pw.SizedBox(height: 10),
           ],
           pw.Divider(color: _border, thickness: 1),
           pw.SizedBox(height: 6),
           if (order.ivaEnabled) ...[
-            _kv('Subtotal', MoneyFormat.detailed(order.subtotal)),
-            _kv(order.ivaLabel, MoneyFormat.detailed(order.iva)),
+            _kv(
+              'Subtotal',
+              money(
+                order.shownSubtotal(
+                  shownView,
+                  currentRate: dollarRate,
+                  liveOf: liveOf,
+                ),
+              ),
+            ),
+            _kv(
+              order.ivaLabel,
+              money(
+                order.shownIva(
+                  shownView,
+                  currentRate: dollarRate,
+                  liveOf: liveOf,
+                ),
+              ),
+            ),
           ],
           _kv(
             'Total a facturar',
-            MoneyFormat.detailed(order.total),
+            money(
+              order.shownTotal(
+                shownView,
+                currentRate: dollarRate,
+                liveOf: liveOf,
+              ),
+            ),
             emphasize: true,
           ),
-          for (final line in order.paidLines)
-            _kv(line.label, MoneyFormat.detailed(line.amount)),
+          for (final line in order.shownPaidLines(
+            shownView,
+            currentRate: dollarRate,
+          ))
+            _kv(line.label, money(line.amount)),
           if (order.paidLines.isNotEmpty)
-            _kv('Restante', MoneyFormat.detailed(order.remaining)),
+            _kv(
+              'Restante',
+              money(
+                order.shownRemaining(
+                  shownView,
+                  currentRate: dollarRate,
+                  liveOf: liveOf,
+                ),
+              ),
+            ),
         ];
       },
     ),
@@ -98,6 +147,9 @@ Future<bool> downloadInvoicePdf(
   bool? includeProductCode,
   bool? includeCustomerName,
   String? businessName,
+  MoneyCurrency? view,
+  double? dollarRate,
+  Product? Function(String id)? liveOf,
 }) async {
   if (order.lines.isEmpty) return false;
   final bytes = await buildInvoicePdf(
@@ -105,6 +157,9 @@ Future<bool> downloadInvoicePdf(
     includeProductCode: includeProductCode,
     includeCustomerName: includeCustomerName,
     businessName: businessName,
+    view: view,
+    dollarRate: dollarRate,
+    liveOf: liveOf,
   );
   if (bytes.isEmpty) return false;
   return downloadBytes(
@@ -120,6 +175,9 @@ Future<bool> shareInvoicePdf(
   bool? includeCustomerName,
   String? businessName,
   Rect? sharePositionOrigin,
+  MoneyCurrency? view,
+  double? dollarRate,
+  Product? Function(String id)? liveOf,
   Future<bool> Function({
     required Uint8List bytes,
     required String filename,
@@ -134,6 +192,9 @@ Future<bool> shareInvoicePdf(
     includeProductCode: includeProductCode,
     includeCustomerName: includeCustomerName,
     businessName: businessName,
+    view: view,
+    dollarRate: dollarRate,
+    liveOf: liveOf,
   );
   if (bytes.isEmpty) return false;
   return (shareBytes ?? sharePdfBytes)(
@@ -215,6 +276,7 @@ pw.Widget _tableHeader() {
 pw.Widget _groupRow(
   InvoiceLineGroup group, {
   required bool includeProductCode,
+  required MoneyCurrency view,
 }) {
   return pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -253,7 +315,7 @@ pw.Widget _groupRow(
       pw.Expanded(
         flex: 2,
         child: pw.Text(
-          MoneyFormat.detailed(group.unitPrice),
+          formatOrderAmount(group.unitPrice, view),
           textAlign: pw.TextAlign.right,
           style: const pw.TextStyle(fontSize: 9.5, color: _charcoal),
         ),
@@ -261,7 +323,7 @@ pw.Widget _groupRow(
       pw.Expanded(
         flex: 2,
         child: pw.Text(
-          MoneyFormat.detailed(group.total),
+          formatOrderAmount(group.total, view),
           textAlign: pw.TextAlign.right,
           style: const pw.TextStyle(fontSize: 9.5, color: _charcoal),
         ),

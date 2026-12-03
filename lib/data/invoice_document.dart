@@ -3,18 +3,20 @@ import '../models/order.dart';
 import 'formatters.dart';
 
 class InvoiceLineGroup {
-  const InvoiceLineGroup(this.lines);
+  const InvoiceLineGroup(this.lines, {this.displayUnitPrice});
 
   final List<OrderLine> lines;
+  final double? displayUnitPrice;
 
   OrderLine get first => lines.first;
 
   int get quantity => lines.fold(0, (sum, line) => sum + line.quantity);
 
-  double get unitPrice => first.unitPrice;
+  double get unitPrice => displayUnitPrice ?? first.unitPrice;
 
-  double get total =>
-      lines.fold<double>(0, (sum, line) => sum + line.lineTotal);
+  double get total => displayUnitPrice == null
+      ? lines.fold<double>(0, (sum, line) => sum + line.lineTotal)
+      : displayUnitPrice! * quantity;
 }
 
 class InvoiceDocument {
@@ -51,7 +53,10 @@ class InvoiceDocument {
 
   static String? condition(Customer customer) => customer.taxCondition?.label;
 
-  static List<InvoiceLineGroup> groupedLines(Iterable<OrderLine> lines) {
+  static List<InvoiceLineGroup> groupedLines(
+    Iterable<OrderLine> lines, {
+    double Function(OrderLine line)? unitPriceOf,
+  }) {
     final groups = <InvoiceLineGroup>[];
     List<OrderLine>? current;
     for (final line in lines) {
@@ -60,16 +65,27 @@ class InvoiceDocument {
         continue;
       }
       final last = current.last;
-      if (last.product.id == line.product.id &&
-          last.unitPrice == line.unitPrice) {
+      final lastPrice = unitPriceOf?.call(last) ?? last.unitPrice;
+      final price = unitPriceOf?.call(line) ?? line.unitPrice;
+      if (last.product.id == line.product.id && lastPrice == price) {
         current.add(line);
       } else {
-        groups.add(InvoiceLineGroup(current));
+        groups.add(
+          InvoiceLineGroup(
+            current,
+            displayUnitPrice: unitPriceOf?.call(current.first),
+          ),
+        );
         current = [line];
       }
     }
     if (current != null && current.isNotEmpty) {
-      groups.add(InvoiceLineGroup(current));
+      groups.add(
+        InvoiceLineGroup(
+          current,
+          displayUnitPrice: unitPriceOf?.call(current.first),
+        ),
+      );
     }
     return groups;
   }

@@ -233,6 +233,7 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
                     children: [
                       OfferPrice(
                         product: product,
+                        quote: true,
                         saleStyle: Theme.of(context).textTheme.titleLarge
                             ?.copyWith(
                               color: AppColors.terracotta,

@@ -1,5 +1,6 @@
 import 'map_date.dart';
 import 'map_value.dart';
+import 'money.dart';
 import 'sync_record.dart';
 
 String formatLotDay(DateTime value) {
@@ -17,6 +18,10 @@ class Lot {
     this.weightKg,
     this.unitCost,
     this.soldElsewhere = 0,
+    this.costCurrency = MoneyCurrency.ars,
+    this.costExchangeRate,
+    this.soldElsewhereCurrency = MoneyCurrency.ars,
+    this.soldElsewhereExchangeRate,
     this.date,
     required this.createdAt,
     required this.updatedAt,
@@ -30,6 +35,10 @@ class Lot {
   final double? weightKg;
   final double? unitCost;
   final double soldElsewhere;
+  final MoneyCurrency costCurrency;
+  final double? costExchangeRate;
+  final MoneyCurrency soldElsewhereCurrency;
+  final double? soldElsewhereExchangeRate;
   final DateTime? date;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -63,6 +72,39 @@ class Lot {
     return cost / qty;
   }
 
+  MoneyQuote get costQuote => MoneyQuote(
+    amount: cost,
+    currency: costCurrency,
+    frozenRate: costExchangeRate,
+  );
+
+  MoneyQuote get soldElsewhereQuote => MoneyQuote(
+    amount: soldElsewhere,
+    currency: soldElsewhereCurrency,
+    frozenRate: soldElsewhereExchangeRate,
+  );
+
+  double shownCost(MoneyCurrency view, {double? currentRate}) {
+    return costQuote.amountIn(view, currentRate: currentRate) ?? cost;
+  }
+
+  double shownSoldElsewhere(MoneyCurrency view, {double? currentRate}) {
+    if (soldElsewhere <= 0) return 0;
+    return soldElsewhereQuote.amountIn(view, currentRate: currentRate) ??
+        soldElsewhere;
+  }
+
+  double? shownUnitCost(MoneyCurrency view, {double? currentRate}) {
+    final unit = derivedUnitCost;
+    if (unit == null) return null;
+    return MoneyQuote(
+          amount: unit,
+          currency: costCurrency,
+          frozenRate: costExchangeRate,
+        ).amountIn(view, currentRate: currentRate) ??
+        unit;
+  }
+
   factory Lot.fromMap(String id, Map<String, dynamic> map) {
     final data = coerceStringKeyMap(map);
     final record = SyncRecord.fromMap(id, data);
@@ -85,6 +127,13 @@ class Lot {
       weightKg: weightKg,
       unitCost: (data['unitCost'] as num?)?.toDouble(),
       soldElsewhere: (data['soldElsewhere'] as num?)?.toDouble() ?? 0,
+      costCurrency: MoneyCurrency.fromStorage(data['costCurrency'] as String?),
+      costExchangeRate: (data['costExchangeRate'] as num?)?.toDouble(),
+      soldElsewhereCurrency: MoneyCurrency.fromStorage(
+        data['soldElsewhereCurrency'] as String?,
+      ),
+      soldElsewhereExchangeRate: (data['soldElsewhereExchangeRate'] as num?)
+          ?.toDouble(),
       date: parseOptionalMapDate(data['date']),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -106,6 +155,12 @@ class Lot {
       if (byWeight) 'weightKg': weightKg,
       'unitCost': unitCost,
       'soldElsewhere': soldElsewhere,
+      if (costCurrency != MoneyCurrency.ars) 'costCurrency': costCurrency.name,
+      if (costExchangeRate != null) 'costExchangeRate': costExchangeRate,
+      if (soldElsewhereCurrency != MoneyCurrency.ars)
+        'soldElsewhereCurrency': soldElsewhereCurrency.name,
+      if (soldElsewhereExchangeRate != null)
+        'soldElsewhereExchangeRate': soldElsewhereExchangeRate,
       'date': date?.toUtc().toIso8601String(),
     };
   }
@@ -118,6 +173,10 @@ class Lot {
     double? weightKg,
     double? unitCost,
     double? soldElsewhere,
+    MoneyCurrency? costCurrency,
+    double? costExchangeRate,
+    MoneyCurrency? soldElsewhereCurrency,
+    double? soldElsewhereExchangeRate,
     DateTime? date,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -131,6 +190,12 @@ class Lot {
       weightKg: weightKg ?? this.weightKg,
       unitCost: unitCost ?? this.unitCost,
       soldElsewhere: soldElsewhere ?? this.soldElsewhere,
+      costCurrency: costCurrency ?? this.costCurrency,
+      costExchangeRate: costExchangeRate ?? this.costExchangeRate,
+      soldElsewhereCurrency:
+          soldElsewhereCurrency ?? this.soldElsewhereCurrency,
+      soldElsewhereExchangeRate:
+          soldElsewhereExchangeRate ?? this.soldElsewhereExchangeRate,
       date: date ?? this.date,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

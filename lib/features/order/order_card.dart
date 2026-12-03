@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../data/app_store.dart';
 import '../../data/formatters.dart';
+import '../../data/money.dart';
 import '../../models/order.dart';
 import '../../theme/tokens.dart';
 import 'order_calculation.dart';
@@ -23,6 +26,11 @@ class OrderSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final names = order.lines.map((line) => line.product.name).toList();
     final date = order.closedAt ?? order.createdAt;
@@ -92,7 +100,14 @@ class OrderSummaryCard extends StatelessWidget {
                       children: [
                         if (!showRemaining)
                           Text(
-                            MoneyFormat.detailed(order.total),
+                            formatOrderAmount(
+                              order.shownTotal(
+                                view,
+                                currentRate: store.dollarRate,
+                                liveOf: store.productById,
+                              ),
+                              view,
+                            ),
                             style: Theme.of(context).textTheme.titleSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,

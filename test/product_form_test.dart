@@ -177,6 +177,70 @@ void main() {
     expect(field.controller!.text, '12.500');
   });
 
+  testWidgets('price currency converts the typed amount with the dollar rate', (
+    tester,
+  ) async {
+    _setTallView(tester);
+    final store = AppStore()
+      ..applyDollarSettings(dollarRate: 1500, showPricesInDollars: false);
+    await tester.pumpWidget(_formApp(store));
+
+    final price = _fieldWithHint('Ej. 12.500');
+    await tester.enterText(price, '1500');
+    await tester.pump();
+    final controller = tester.widget<TextField>(price).controller!;
+    expect(controller.text, '1.500');
+
+    await tester.tap(find.byKey(const ValueKey('product-price-currency')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Asigná el valor del dólar'), findsNothing);
+    expect(controller.text, '1');
+    expect(find.text('USD'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('product-price-currency')));
+    await tester.pumpAndSettle();
+
+    expect(controller.text, '1.500');
+    expect(find.text('ARS'), findsOneWidget);
+  });
+
+  testWidgets('switching to dollars asks for a rate when none is stored', (
+    tester,
+  ) async {
+    _setTallView(tester);
+    final store = AppStore();
+    await tester.pumpWidget(_formApp(store));
+
+    final price = _fieldWithHint('Ej. 12.500');
+    await tester.enterText(price, '1500');
+    await tester.pump();
+    final controller = tester.widget<TextField>(price).controller!;
+
+    await tester.tap(find.byKey(const ValueKey('product-price-currency')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('dollar-rate-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(store.dollarRate, isNull);
+    expect(controller.text, '1.500');
+    expect(find.text('ARS'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('product-price-currency')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('dollar-rate-sheet-input')),
+      '1.500',
+    );
+    await tester.tap(find.byKey(const ValueKey('save-dollar-rate')));
+    await tester.pumpAndSettle();
+
+    expect(store.dollarRate, 1500);
+    expect(store.showPricesInDollars, isFalse);
+    expect(controller.text, '1');
+    expect(find.text('USD'), findsOneWidget);
+  });
+
   testWidgets('SKU field indicates when the value is already in use', (
     tester,
   ) async {

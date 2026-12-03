@@ -236,6 +236,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       children: [
                         OfferPrice(
                           product: product,
+                          quote: true,
                           saleStyle: Theme.of(context).textTheme.titleLarge
                               ?.copyWith(
                                 color: AppColors.terracotta,
@@ -465,6 +466,7 @@ class _WideDetail extends StatelessWidget {
                 children: [
                   OfferPrice(
                     product: product,
+                    quote: true,
                     saleStyle: Theme.of(context).textTheme.headlineSmall
                         ?.copyWith(
                           color: AppColors.terracotta,

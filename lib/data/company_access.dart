@@ -76,4 +76,10 @@ abstract class CompanyAccess {
     required List<String> tiktok,
     required List<String> facebook,
   });
+
+  Future<void> updateCompanyDollar(
+    String companyId, {
+    required double? dollarRate,
+    required bool showPricesInDollars,
+  });
 }

@@ -631,6 +631,16 @@ void main() {
     expect(session.company?.phone, '+54 9 11 5555-0101');
     await session.setCompanyPhone('  ');
     expect(session.company?.phone, isNull);
+
+    await session.setCompanyDollar(
+      dollarRate: 1495.5,
+      showPricesInDollars: true,
+    );
+    expect(session.company?.dollarRate, 1495.5);
+    expect(session.company?.showPricesInDollars, isTrue);
+    await session.setCompanyDollar(dollarRate: null, showPricesInDollars: true);
+    expect(session.company?.dollarRate, isNull);
+    expect(session.company?.showPricesInDollars, isFalse);
     expect(session.catalogShareUrl(), '/catalogo/${session.companyId}');
   });
 
@@ -746,6 +756,16 @@ void main() {
       ),
     );
     await expectLater(
+      session.setCompanyDollar(dollarRate: 1500, showPricesInDollars: true),
+      throwsA(
+        isA<SessionException>().having(
+          (error) => error.message,
+          'message',
+          'Solo el propietario o un administrador puede cambiar la configuración.',
+        ),
+      ),
+    );
+    await expectLater(
       session.setCompanyName('Otra'),
       throwsA(
         isA<SessionException>().having(
@@ -782,6 +802,10 @@ void main() {
       session.setCompanySocials(instagram: const ['@moda']),
       throwsA(isA<SessionException>()),
     );
+
+    await session.setCompanyDollar(dollarRate: 1500, showPricesInDollars: true);
+    expect(session.company?.dollarRate, 1500);
+    expect(session.company?.showPricesInDollars, isTrue);
   });
 }
 

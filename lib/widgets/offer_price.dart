@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../data/app_store.dart';
+import '../data/catalog_guest_store.dart';
 import '../data/formatters.dart';
+import '../data/money.dart';
 import '../models/product.dart';
 import '../theme/tokens.dart';
 
@@ -13,6 +17,7 @@ class OfferPrice extends StatelessWidget {
     this.showBadge = true,
     this.alignment = CrossAxisAlignment.start,
     this.prefix,
+    this.quote = false,
   });
 
   final Product product;
@@ -22,8 +27,33 @@ class OfferPrice extends StatelessWidget {
   final CrossAxisAlignment alignment;
   final String? prefix;
 
-  String _money(double value) =>
+  /// Converts [product] with the company dollar rate. Orders stay unquoted.
+  final bool quote;
+
+  String _money(double value, {required bool labeled}) =>
       labeled ? MoneyFormat.labeled(value) : MoneyFormat.compact(value);
+
+  String _quoted(
+    MoneyQuote amount,
+    MoneyCurrency view,
+    double? rate, {
+    required bool labeled,
+  }) {
+    final shown = amount.amountIn(view, currentRate: rate);
+    if (shown == null) {
+      return _plain(amount.amount, amount.currency, labeled: labeled);
+    }
+    return _plain(shown, view, labeled: labeled);
+  }
+
+  String _plain(double value, MoneyCurrency currency, {required bool labeled}) {
+    if (currency == MoneyCurrency.ars) {
+      final cents = (value.abs() * 100).round() % 100;
+      if (cents == 0) return _money(value, labeled: labeled);
+      return formatQuotedAmount(value, currency);
+    }
+    return formatQuotedAmount(value, currency);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,9 +65,36 @@ class OfferPrice extends StatelessWidget {
           fontWeight: FontWeight.w700,
         );
     final sku = prefix?.trim() ?? '';
+    final quoteSettings = _quoteSettings(context, watchStore: quote);
+    final client = quoteSettings?.client ?? false;
+    final quoting = quote || client;
+    final showLabel = labeled && !client;
+    final view = client
+        ? MoneyCurrency.ars
+        : quoting
+        ? moneyView(
+            showPricesInDollars: quoteSettings?.show ?? false,
+            dollarRate: quoteSettings?.rate,
+          )
+        : MoneyCurrency.ars;
+    final list = quoting
+        ? _quoted(
+            product.listQuote,
+            view,
+            quoteSettings?.rate,
+            labeled: showLabel,
+          )
+        : _money(product.price, labeled: showLabel);
+    final selling = quoting
+        ? _quoted(
+            product.sellingQuote,
+            view,
+            quoteSettings?.rate,
+            labeled: showLabel,
+          )
+        : _money(product.sellingPrice, labeled: showLabel);
     if (!product.onSale) {
-      final amount = _money(product.price);
-      return Text(sku.isEmpty ? amount : '$sku · $amount', style: priceStyle);
+      return Text(sku.isEmpty ? list : '$sku · $list', style: priceStyle);
     }
 
     final listStyle = theme.textTheme.bodySmall?.copyWith(
@@ -63,7 +120,7 @@ class OfferPrice extends StatelessWidget {
           children: [
             if (showBadge) ...[const OfferBadge(), const SizedBox(width: 6)],
             Text(
-              _money(product.price),
+              list,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: listStyle,
@@ -71,13 +128,35 @@ class OfferPrice extends StatelessWidget {
           ],
         ),
         Text(
-          _money(product.sellingPrice),
+          selling,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: priceStyle,
         ),
       ],
     );
+  }
+}
+
+({bool show, double? rate, bool client})? _quoteSettings(
+  BuildContext context, {
+  required bool watchStore,
+}) {
+  try {
+    final company = context.watch<CatalogGuestStore>().company;
+    return (show: false, rate: company?.dollarRate, client: true);
+  } on ProviderNotFoundException {
+    if (!watchStore) return null;
+    try {
+      final store = context.watch<AppStore>();
+      return (
+        show: store.showPricesInDollars,
+        rate: store.dollarRate,
+        client: false,
+      );
+    } on ProviderNotFoundException {
+      return null;
+    }
   }
 }
 

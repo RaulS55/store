@@ -3,12 +3,23 @@ import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
+import '../../data/money.dart';
 import '../../models/company_stats.dart';
 import '../../models/expense.dart';
 import '../../theme/tokens.dart';
 import 'expense_sheets.dart';
 
 enum _StatsPeriod { all, thisMonth, custom }
+
+String statsMoney(BuildContext context, double value) {
+  final store = context.watch<AppStore>();
+  final view = moneyView(
+    showPricesInDollars: store.showPricesInDollars,
+    dollarRate: store.dollarRate,
+  );
+  if (view == MoneyCurrency.usd) return formatQuotedAmount(value, view);
+  return MoneyFormat.compact(value);
+}
 
 class StatsPage extends StatefulWidget {
   const StatsPage({super.key});
@@ -260,7 +271,7 @@ class _StatCard extends StatelessWidget {
               icon: Icons.payments_outlined,
               iconColor: accent,
               label: 'Total',
-              value: MoneyFormat.compact(value),
+              value: statsMoney(context, value),
               isDark: isDark,
             ),
             if (paid != null &&
@@ -270,21 +281,21 @@ class _StatCard extends StatelessWidget {
                 icon: Icons.account_balance_wallet_outlined,
                 iconColor: accent,
                 label: 'Total pagado',
-                value: MoneyFormat.compact(paid!),
+                value: statsMoney(context, paid!),
                 isDark: isDark,
               ),
               _StatLine(
                 icon: Icons.savings_outlined,
                 iconColor: accent,
                 label: 'Saldo a clientes',
-                value: MoneyFormat.compact(customerCredit!),
+                value: statsMoney(context, customerCredit!),
                 isDark: isDark,
               ),
               _StatLine(
                 icon: Icons.request_quote_outlined,
                 iconColor: accent,
                 label: 'Restante a cobrar',
-                value: MoneyFormat.compact(remaining!),
+                value: statsMoney(context, remaining!),
                 isDark: isDark,
               ),
               Padding(
@@ -346,21 +357,21 @@ class _LotStatsCard extends StatelessWidget {
               icon: Icons.local_offer_outlined,
               iconColor: AppColors.terracotta,
               label: 'Gasto en lotes',
-              value: MoneyFormat.compact(stats.lotCost),
+              value: statsMoney(context, stats.lotCost),
               isDark: isDark,
             ),
             _StatLine(
               icon: Icons.receipt_long_outlined,
               iconColor: AppColors.terracotta,
               label: 'Otros gastos',
-              value: MoneyFormat.compact(stats.otherExpenses),
+              value: statsMoney(context, stats.otherExpenses),
               isDark: isDark,
             ),
             _StatLine(
               icon: Icons.functions,
               iconColor: AppColors.terracotta,
               label: 'Ganancia esperada bruta',
-              value: MoneyFormat.compact(stats.expectedGross),
+              value: statsMoney(context, stats.expectedGross),
               isDark: isDark,
               valueColor: _profitColor(stats.expectedGross),
             ),
@@ -368,7 +379,7 @@ class _LotStatsCard extends StatelessWidget {
               icon: Icons.savings_outlined,
               iconColor: AppColors.stockOk,
               label: 'Ganancia esperada real',
-              value: MoneyFormat.compact(stats.expectedNet),
+              value: statsMoney(context, stats.expectedNet),
               isDark: isDark,
               valueColor: _profitColor(stats.expectedNet),
             ),
@@ -376,7 +387,7 @@ class _LotStatsCard extends StatelessWidget {
               icon: Icons.account_balance_wallet_outlined,
               iconColor: AppColors.stockOk,
               label: 'Ganancia con otros gastos',
-              value: MoneyFormat.compact(stats.expectedNetAfterExpenses),
+              value: statsMoney(context, stats.expectedNetAfterExpenses),
               isDark: isDark,
               valueColor: _profitColor(stats.expectedNetAfterExpenses),
             ),
@@ -464,6 +475,11 @@ class _ExpenseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -484,7 +500,13 @@ class _ExpenseRow extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      MoneyFormat.compact(expense.amount),
+                      statsMoney(
+                        context,
+                        expense.shownAmount(
+                          view,
+                          currentRate: store.dollarRate,
+                        ),
+                      ),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),

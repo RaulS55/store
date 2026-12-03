@@ -244,6 +244,7 @@ class ProductCard extends StatelessWidget {
                     OfferPrice(
                       product: product,
                       labeled: true,
+                      quote: true,
                       saleStyle: theme.textTheme.titleSmall?.copyWith(
                         color: AppColors.terracotta,
                         fontWeight: FontWeight.w700,

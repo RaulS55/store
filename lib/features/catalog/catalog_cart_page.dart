@@ -478,7 +478,9 @@ class _LineTile extends StatelessWidget {
                 ),
                 if (line.product.onSale && !line.hasCustomPrice)
                   Text(
-                    MoneyFormat.detailed(line.listPrice * line.quantity),
+                    MoneyFormat.detailed(
+                      context.watch<CatalogGuestStore>().lineListPesos(line),
+                    ),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppColors.mutedText,
                       decoration: TextDecoration.lineThrough,
@@ -486,7 +488,9 @@ class _LineTile extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  MoneyFormat.detailed(line.lineTotal),
+                  MoneyFormat.detailed(
+                    context.watch<CatalogGuestStore>().linePesos(line),
+                  ),
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: line.product.onSale && !line.hasCustomPrice
@@ -575,7 +579,9 @@ class _RequestedTile extends StatelessWidget {
               children: [
                 if (line.product.onSale && !line.hasCustomPrice)
                   Text(
-                    MoneyFormat.detailed(line.listPrice * line.quantity),
+                    MoneyFormat.detailed(
+                      context.watch<CatalogGuestStore>().lineListPesos(line),
+                    ),
                     style: textTheme.bodySmall?.copyWith(
                       color: AppColors.slate,
                       decoration: TextDecoration.lineThrough,
@@ -583,7 +589,9 @@ class _RequestedTile extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  MoneyFormat.detailed(line.lineTotal),
+                  MoneyFormat.detailed(
+                    context.watch<CatalogGuestStore>().linePesos(line),
+                  ),
                   style: textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: line.product.onSale && !line.hasCustomPrice

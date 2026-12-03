@@ -1,10 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../data/formatters.dart';
+import '../../data/app_store.dart';
+import '../../data/money.dart';
 import '../../models/order.dart';
 import '../../theme/tokens.dart';
 
 String orderPaidCaption(String label) => '$label (Pagado)';
+
+MoneyCurrency _orderView(BuildContext context) {
+  final store = context.watch<AppStore>();
+  return moneyView(
+    showPricesInDollars: store.showPricesInDollars,
+    dollarRate: store.dollarRate,
+  );
+}
 
 class OrderCalculationCard extends StatelessWidget {
   const OrderCalculationCard({super.key, required this.order});
@@ -52,6 +62,14 @@ class OrderCalculationBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
+    final rate = store.dollarRate;
+    final liveOf = store.productById;
+    String money(double value) => formatOrderAmount(value, view);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final gap = compact ? 4.0 : 12.0;
     return Column(
@@ -59,18 +77,22 @@ class OrderCalculationBody extends StatelessWidget {
       children: [
         _QuietAmount(
           label: 'Subtotal',
-          amount: MoneyFormat.detailed(order.subtotal),
+          amount: money(
+            order.shownSubtotal(view, currentRate: rate, liveOf: liveOf),
+          ),
           compact: compact,
         ),
         if (order.ivaEnabled) ...[
           SizedBox(height: gap),
           _QuietAmount(
             label: order.ivaLabel,
-            amount: MoneyFormat.detailed(order.iva),
+            amount: money(
+              order.shownIva(view, currentRate: rate, liveOf: liveOf),
+            ),
             compact: compact,
           ),
         ],
-        for (final line in order.paidLines) ...[
+        for (final line in order.shownPaidLines(view, currentRate: rate)) ...[
           SizedBox(height: gap),
           OrderPaidAmount(
             label: line.label,
@@ -88,7 +110,14 @@ class OrderCalculationBody extends StatelessWidget {
         ),
         Padding(
           padding: EdgeInsets.only(top: gap),
-          child: OrderDueAmount(amount: order.remaining, compact: compact),
+          child: OrderDueAmount(
+            amount: order.shownRemaining(
+              view,
+              currentRate: rate,
+              liveOf: liveOf,
+            ),
+            compact: compact,
+          ),
         ),
       ],
     );
@@ -171,7 +200,7 @@ class OrderPaidAmount extends StatelessWidget {
               vertical: compact ? 1 : 2,
             ),
             child: Text(
-              MoneyFormat.detailed(-amount),
+              formatOrderAmount(-amount, _orderView(context)),
               style: base?.copyWith(
                 color: AppColors.stockOk,
                 fontWeight: FontWeight.w600,
@@ -217,7 +246,10 @@ class OrderDueAmount extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
-              child: Text(MoneyFormat.detailed(amount), style: amountStyle),
+              child: Text(
+                formatOrderAmount(amount, _orderView(context)),
+                style: amountStyle,
+              ),
             ),
           ),
         ),

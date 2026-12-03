@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
+import '../../data/money.dart';
 import '../../models/lot.dart';
 import '../../models/lot_stats.dart';
 import '../../theme/tokens.dart';
@@ -13,6 +14,16 @@ import 'lot_actions.dart';
 import 'lot_products_sheet.dart';
 import 'lot_sheets.dart';
 import 'lot_size_counts.dart';
+
+String _lotMoney(BuildContext context, double value) {
+  final store = context.watch<AppStore>();
+  final view = moneyView(
+    showPricesInDollars: store.showPricesInDollars,
+    dollarRate: store.dollarRate,
+  );
+  if (view == MoneyCurrency.usd) return formatQuotedAmount(value, view);
+  return MoneyFormat.compact(value);
+}
 
 class LotDetailPage extends StatelessWidget {
   const LotDetailPage({super.key, required this.lotId});
@@ -205,7 +216,7 @@ class _LotStats extends StatelessWidget {
         _StatLine(
           icon: Icons.payments_outlined,
           label: 'Recaudación total',
-          value: MoneyFormat.compact(stats.garmentValue),
+          value: _lotMoney(context, stats.garmentValue),
         ),
       ],
     );
@@ -354,7 +365,7 @@ class _RecoveryCard extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        MoneyFormat.compact(profit),
+                        _lotMoney(context, profit),
                         style: theme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                           color: profit > 0 ? AppColors.stockOk : null,
@@ -610,7 +621,7 @@ class _ShareState extends StatelessWidget {
           style: detail?.copyWith(color: AppColors.slate),
         ),
         Text(
-          MoneyFormat.compact(money),
+          _lotMoney(context, money),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: detail?.copyWith(color: color, fontWeight: FontWeight.w700),
@@ -668,6 +679,20 @@ class _CifrasBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
+    final rate = store.dollarRate;
+    String money(double value) {
+      if (view == MoneyCurrency.usd) return formatQuotedAmount(value, view);
+      return MoneyFormat.compact(value);
+    }
+
+    final cost = lot.shownCost(view, currentRate: rate);
+    final unit = lot.shownUnitCost(view, currentRate: rate);
+    final elsewhere = lot.shownSoldElsewhere(view, currentRate: rate);
     final profitColor = stats.currentProfit > 0 ? AppColors.stockOk : null;
     final expectedProfitColor = stats.expectedProfit > 0
         ? AppColors.stockOk
@@ -679,16 +704,13 @@ class _CifrasBody extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: _HeroAmount(
-                label: 'Precio del lote',
-                value: MoneyFormat.compact(lot.cost),
-              ),
+              child: _HeroAmount(label: 'Precio del lote', value: money(cost)),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _HeroAmount(
                 label: 'Ganancia actual',
-                value: MoneyFormat.compact(stats.currentProfit),
+                value: money(stats.currentProfit),
                 valueColor: profitColor,
                 large: true,
               ),
@@ -704,7 +726,7 @@ class _CifrasBody extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          MoneyFormat.compact(stats.expectedValue),
+          money(stats.expectedValue),
           style: Theme.of(
             context,
           ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
@@ -719,36 +741,36 @@ class _CifrasBody extends StatelessWidget {
         _MoneyPair(
           color: AppColors.stockOk,
           label: 'Total vendido',
-          value: MoneyFormat.compact(stats.soldValue),
+          value: money(stats.soldValue),
         ),
         _MoneyPair(
           color: AppColors.warning,
           label: 'Total reservado',
-          value: MoneyFormat.compact(stats.reservedValue),
+          value: money(stats.reservedValue),
         ),
         const SizedBox(height: 8),
         _ExpectedProfit(
-          value: MoneyFormat.compact(stats.expectedProfit),
-          percent: _expectedProfitPercent(stats.expectedProfit, lot.cost),
+          value: money(stats.expectedProfit),
+          percent: _expectedProfitPercent(stats.expectedProfit, cost),
           valueColor: expectedProfitColor,
         ),
-        if (lot.byWeight && lot.derivedUnitCost != null)
+        if (lot.byWeight && unit != null)
           _StatLine(
             icon: Icons.sell_outlined,
             label: 'Precio por kilo',
-            value: MoneyFormat.compact(lot.derivedUnitCost!),
+            value: money(unit),
           )
         else if (stats.unitPrice != null)
           _StatLine(
             icon: Icons.sell_outlined,
             label: 'Precio unitario',
-            value: MoneyFormat.compact(stats.unitPrice!),
+            value: money(stats.unitPrice!),
           ),
         if (lot.soldElsewhere > 0)
           _StatLine(
             icon: Icons.storefront_outlined,
             label: 'Vendido en otro medio',
-            value: MoneyFormat.compact(lot.soldElsewhere),
+            value: money(elsewhere),
           ),
       ],
     );

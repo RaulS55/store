@@ -1,6 +1,7 @@
 import 'customer.dart';
 import 'map_date.dart';
 import 'map_value.dart';
+import 'money.dart';
 import 'product.dart';
 import 'record_source.dart';
 import 'stock_layer.dart';
@@ -97,12 +98,24 @@ class OrderLine {
     required this.variant,
     required this.quantity,
     this.unitPriceOverride,
+    this.overrideCurrency,
+    this.priceFrozen = false,
+    this.exchangeRate,
   });
 
   final Product product;
   final ProductVariant variant;
   final int quantity;
   final double? unitPriceOverride;
+
+  /// Currency of [unitPriceOverride]. Absent means the product currency.
+  final MoneyCurrency? overrideCurrency;
+
+  /// The charged amount no longer follows the live catalog price.
+  final bool priceFrozen;
+
+  /// Peso value of one dollar when this line was fixed.
+  final double? exchangeRate;
 
   String get lineKey => '${product.id}::${variant.key}';
 
@@ -112,15 +125,78 @@ class OrderLine {
 
   bool get hasCustomPrice => unitPriceOverride != null;
 
-  double get unitPrice => unitPriceOverride ?? product.sellingPrice;
+  MoneyCurrency get _overrideCurrency =>
+      overrideCurrency ?? product.priceCurrency;
+
+  double get unitPrice {
+    final override = unitPriceOverride;
+    if (override == null) return product.sellingPrice;
+    if (_overrideCurrency == product.priceCurrency) return override;
+    return MoneyQuote(
+          amount: override,
+          currency: _overrideCurrency,
+          frozenRate: exchangeRate,
+        ).amountIn(product.priceCurrency, currentRate: exchangeRate) ??
+        override;
+  }
+
   double get lineTotal => unitPrice * quantity;
+
+  /// Unit amount in [view]. A frozen line keeps its rate. A draft uses [live].
+  double shownUnitPrice(
+    MoneyCurrency view, {
+    double? currentRate,
+    Product? live,
+  }) {
+    final MoneyQuote quote;
+    if (hasCustomPrice) {
+      quote = MoneyQuote(
+        amount: unitPriceOverride!,
+        currency: _overrideCurrency,
+        frozenRate: exchangeRate,
+      );
+    } else if (priceFrozen) {
+      quote = MoneyQuote(
+        amount: product.sellingPrice,
+        currency: product.priceCurrency,
+        frozenRate: exchangeRate,
+      );
+    } else {
+      quote = (live ?? product).sellingQuote;
+    }
+    return quote.amountIn(view, currentRate: currentRate) ??
+        (hasCustomPrice ? unitPriceOverride! : (live ?? product).sellingPrice);
+  }
+
+  double shownLineTotal(
+    MoneyCurrency view, {
+    double? currentRate,
+    Product? live,
+  }) {
+    return shownUnitPrice(view, currentRate: currentRate, live: live) *
+        quantity;
+  }
+
+  double shownListPrice(MoneyCurrency view, {double? currentRate}) {
+    return MoneyQuote(
+          amount: product.price,
+          currency: product.priceCurrency,
+          frozenRate: priceFrozen ? exchangeRate : null,
+        ).amountIn(view, currentRate: currentRate) ??
+        product.price;
+  }
 
   OrderLine copyWith({
     Product? product,
     ProductVariant? variant,
     int? quantity,
     double? unitPriceOverride,
+    MoneyCurrency? overrideCurrency,
+    bool? priceFrozen,
+    Object? exchangeRate = _unset,
     bool clearUnitPriceOverride = false,
+    bool clearOverrideCurrency = false,
+    bool clearExchangeRate = false,
   }) {
     return OrderLine(
       product: product ?? this.product,
@@ -129,6 +205,15 @@ class OrderLine {
       unitPriceOverride: clearUnitPriceOverride
           ? null
           : (unitPriceOverride ?? this.unitPriceOverride),
+      overrideCurrency: clearUnitPriceOverride || clearOverrideCurrency
+          ? null
+          : (overrideCurrency ?? this.overrideCurrency),
+      priceFrozen: priceFrozen ?? this.priceFrozen,
+      exchangeRate: clearExchangeRate
+          ? null
+          : identical(exchangeRate, _unset)
+          ? this.exchangeRate
+          : exchangeRate as double?,
     );
   }
 
@@ -137,11 +222,17 @@ class OrderLine {
     final productMap = coerceStringKeyMap(data['product']);
     final productId = (productMap['id'] as String?)?.trim() ?? '';
     final variantMap = coerceStringKeyMap(data['variant']);
+    final rawCurrency = data['overrideCurrency'] as String?;
     return OrderLine(
       product: Product.fromMap(productId, productMap),
       variant: ProductVariant.fromMap(variantMap),
       quantity: (data['quantity'] as num?)?.toInt() ?? 0,
       unitPriceOverride: (data['unitPriceOverride'] as num?)?.toDouble(),
+      overrideCurrency: rawCurrency == null
+          ? null
+          : MoneyCurrency.fromStorage(rawCurrency),
+      priceFrozen: data['priceFrozen'] == true,
+      exchangeRate: (data['exchangeRate'] as num?)?.toDouble(),
     );
   }
 
@@ -151,6 +242,9 @@ class OrderLine {
       'variant': variant.toMap(),
       'quantity': quantity,
       if (unitPriceOverride != null) 'unitPriceOverride': unitPriceOverride,
+      if (overrideCurrency != null) 'overrideCurrency': overrideCurrency!.name,
+      if (priceFrozen) 'priceFrozen': true,
+      if (exchangeRate != null) 'exchangeRate': exchangeRate,
     };
   }
 
@@ -196,10 +290,24 @@ class OrderLine {
 }
 
 class OrderPayment {
-  const OrderPayment({required this.amount, required this.createdAt});
+  const OrderPayment({
+    required this.amount,
+    required this.createdAt,
+    this.currency = MoneyCurrency.ars,
+    this.exchangeRate,
+  });
 
   final double amount;
   final DateTime createdAt;
+  final MoneyCurrency currency;
+  final double? exchangeRate;
+
+  MoneyQuote get quote =>
+      MoneyQuote(amount: amount, currency: currency, frozenRate: exchangeRate);
+
+  double shownAmount(MoneyCurrency view, {double? currentRate}) {
+    return quote.amountIn(view, currentRate: currentRate) ?? amount;
+  }
 
   factory OrderPayment.fromMap(Map<String, dynamic> map) {
     final data = coerceStringKeyMap(map);
@@ -209,13 +317,22 @@ class OrderPayment {
       createdAt:
           parseOptionalMapDate(data['createdAt']) ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      currency: MoneyCurrency.fromStorage(data['currency'] as String?),
+      exchangeRate: (data['exchangeRate'] as num?)?.toDouble(),
     );
   }
 
   Map<String, dynamic> toMap() {
-    return {'amount': amount, 'createdAt': createdAt.toUtc().toIso8601String()};
+    return {
+      'amount': amount,
+      'createdAt': createdAt.toUtc().toIso8601String(),
+      if (currency != MoneyCurrency.ars) 'currency': currency.name,
+      if (exchangeRate != null) 'exchangeRate': exchangeRate,
+    };
   }
 }
+
+const _unset = Object();
 
 class DraftOrder {
   DraftOrder({
@@ -234,6 +351,8 @@ class DraftOrder {
     this.includeProductCodeInInvoice = true,
     this.includeCustomerNameInInvoice = false,
     this.sena,
+    this.senaCurrency = MoneyCurrency.ars,
+    this.senaExchangeRate,
     List<OrderPayment>? payments,
     this.source = RecordSource.staff,
   }) : lines = lines ?? <OrderLine>[],
@@ -257,6 +376,8 @@ class DraftOrder {
   bool includeProductCodeInInvoice;
   bool includeCustomerNameInInvoice;
   double? sena;
+  MoneyCurrency senaCurrency;
+  double? senaExchangeRate;
   final List<OrderPayment> payments;
   RecordSource source;
 
@@ -336,7 +457,99 @@ class DraftOrder {
     return entries;
   }
 
+  /// Deposit and payments converted into [view]. Labels match [paidLines].
+  List<({String label, double amount})> shownPaidLines(
+    MoneyCurrency view, {
+    double? currentRate,
+  }) {
+    final entries = <({String label, double amount})>[];
+    final deposit = shownSena(view, currentRate: currentRate);
+    if (deposit > 0) {
+      entries.add((label: 'Seña', amount: deposit));
+    }
+    final amounts = [
+      for (final payment in payments)
+        if (payment.amount > 0)
+          payment.shownAmount(view, currentRate: currentRate),
+    ];
+    for (var i = 0; i < amounts.length; i++) {
+      entries.add((
+        label: amounts.length == 1 ? 'Pago' : 'Pago ${i + 1}',
+        amount: amounts[i],
+      ));
+    }
+    return entries;
+  }
+
   double get paid => paidLines.fold(0, (sum, line) => sum + line.amount);
+
+  Product? _liveFor(OrderLine line, Product? Function(String id)? liveOf) {
+    if (line.priceFrozen || line.hasCustomPrice) return null;
+    return liveOf?.call(line.product.id);
+  }
+
+  double shownSubtotal(
+    MoneyCurrency view, {
+    double? currentRate,
+    Product? Function(String id)? liveOf,
+  }) {
+    var sum = 0.0;
+    for (final line in lines) {
+      sum += line.shownLineTotal(
+        view,
+        currentRate: currentRate,
+        live: _liveFor(line, liveOf),
+      );
+    }
+    return sum;
+  }
+
+  double shownIva(
+    MoneyCurrency view, {
+    double? currentRate,
+    Product? Function(String id)? liveOf,
+  }) {
+    return shownSubtotal(view, currentRate: currentRate, liveOf: liveOf) *
+        ivaRate;
+  }
+
+  double shownTotal(
+    MoneyCurrency view, {
+    double? currentRate,
+    Product? Function(String id)? liveOf,
+  }) {
+    final base = shownSubtotal(view, currentRate: currentRate, liveOf: liveOf);
+    return base + base * ivaRate;
+  }
+
+  double shownSena(MoneyCurrency view, {double? currentRate}) {
+    final amount = sena ?? 0;
+    if (amount <= 0) return 0;
+    return MoneyQuote(
+          amount: amount,
+          currency: senaCurrency,
+          frozenRate: senaExchangeRate,
+        ).amountIn(view, currentRate: currentRate) ??
+        amount;
+  }
+
+  double shownPaid(MoneyCurrency view, {double? currentRate}) {
+    var sum = shownSena(view, currentRate: currentRate);
+    for (final payment in payments) {
+      if (payment.amount <= 0) continue;
+      sum += payment.shownAmount(view, currentRate: currentRate);
+    }
+    return sum;
+  }
+
+  double shownRemaining(
+    MoneyCurrency view, {
+    double? currentRate,
+    Product? Function(String id)? liveOf,
+  }) {
+    return shownTotal(view, currentRate: currentRate, liveOf: liveOf) -
+        shownPaid(view, currentRate: currentRate);
+  }
 
   /// Sale value of stock already reserved. Unsaved line quantities are excluded.
   double get reservedValue {
@@ -419,6 +632,8 @@ class DraftOrder {
       sena: data.containsKey('sena')
           ? (data['sena'] as num?)?.toDouble()
           : null,
+      senaCurrency: MoneyCurrency.fromStorage(data['senaCurrency'] as String?),
+      senaExchangeRate: (data['senaExchangeRate'] as num?)?.toDouble(),
       payments: payments,
       source: RecordSource.fromStorage(data['source'] as String?),
     );
@@ -443,6 +658,8 @@ class DraftOrder {
       'includeProductCodeInInvoice': includeProductCodeInInvoice,
       'includeCustomerNameInInvoice': includeCustomerNameInInvoice,
       if (sena != null) 'sena': sena,
+      if (senaCurrency != MoneyCurrency.ars) 'senaCurrency': senaCurrency.name,
+      if (senaExchangeRate != null) 'senaExchangeRate': senaExchangeRate,
       if (payments.isNotEmpty)
         'payments': [for (final payment in payments) payment.toMap()],
       'source': source.name,

@@ -414,6 +414,19 @@ class FirestoreCompanyAccess implements CompanyAccess {
     });
   }
 
+  @override
+  Future<void> updateCompanyDollar(
+    String companyId, {
+    required double? dollarRate,
+    required bool showPricesInDollars,
+  }) {
+    final rate = normalizeDollarRate(dollarRate);
+    return _updateCompany(companyId, {
+      'dollarRate': rate,
+      'showPricesInDollars': rate != null && showPricesInDollars,
+    });
+  }
+
   Future<void> _updateCompany(
     String companyId,
     Map<String, dynamic> data,

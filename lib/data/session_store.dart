@@ -276,6 +276,26 @@ class SessionStore extends ChangeNotifier {
     });
   }
 
+  Future<void> setCompanyDollar({
+    required double? dollarRate,
+    required bool showPricesInDollars,
+  }) async {
+    final current = _requireOwnerOrAdmin();
+    final rate = normalizeDollarRate(dollarRate);
+    final show = showPricesInDollars && rate != null;
+    await _access.updateCompanyDollar(
+      current.company.id,
+      dollarRate: rate,
+      showPricesInDollars: show,
+    );
+    _company = current.company.copyWith(
+      dollarRate: rate,
+      showPricesInDollars: show,
+    );
+    await _persistSessionCache();
+    notifyListeners();
+  }
+
   Future<void> setCompanyRubro(CompanyRubro rubro) async {
     final current = _requireOwnerOrAdmin();
     await _access.updateCompanyRubro(current.company.id, rubro);

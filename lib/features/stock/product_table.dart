@@ -186,6 +186,7 @@ class ProductTable extends StatelessWidget {
                           children: [
                             OfferPrice(
                               product: product,
+                              quote: true,
                               saleStyle: TextStyle(
                                 fontWeight: product.onSale
                                     ? FontWeight.w700

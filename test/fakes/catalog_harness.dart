@@ -2,6 +2,7 @@ import 'package:store_app/data/app_store.dart';
 import 'package:store_app/models/customer.dart';
 import 'package:store_app/models/expense.dart';
 import 'package:store_app/models/lot.dart';
+import 'package:store_app/models/money.dart';
 import 'package:store_app/models/order.dart';
 import 'package:store_app/models/product.dart';
 
@@ -14,6 +15,7 @@ Product testProduct({
   String brand = 'Test',
   double price = 10000,
   double? salePrice,
+  MoneyCurrency priceCurrency = MoneyCurrency.ars,
   int stock = 10,
   String lotId = '',
   DateTime? createdAt,
@@ -30,6 +32,7 @@ Product testProduct({
     brand: brand,
     price: price,
     salePrice: salePrice,
+    priceCurrency: priceCurrency,
     images: const [],
     variants: [
       ProductVariant(

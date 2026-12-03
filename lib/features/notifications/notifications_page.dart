@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
+import '../../data/money.dart';
 import '../../data/session_exception.dart';
 import '../../models/catalog_request.dart';
 import '../../models/customer.dart';
@@ -195,6 +196,7 @@ class _RequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final subtitle = request.isAddition
         ? 'Suma prendas${_orderLabel(request)}'
@@ -258,7 +260,13 @@ class _RequestCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        MoneyFormat.detailed(request.total),
+                        _notificationMoney(
+                          store,
+                          request.lines.fold<double>(
+                            0,
+                            (sum, line) => sum + _notificationLine(store, line),
+                          ),
+                        ),
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                           color: AppColors.terracotta,
@@ -510,13 +518,23 @@ Future<void> _showRequestDetail(BuildContext context, CatalogRequest request) {
   final store = context.read<AppStore>();
   final orderId = request.orderId;
   final order = orderId == null ? null : store.orderById(orderId);
+  final view = _notificationView(store);
+  final lines = order?.sortedLines ?? request.lines;
+  final total = order == null
+      ? lines.fold<double>(
+          0,
+          (sum, line) => sum + _notificationLine(store, line),
+        )
+      : order.shownTotal(view, currentRate: store.dollarRate);
   return showDialog<void>(
     context: context,
     builder: (context) {
       return _RequestDetailDialog(
         request: request,
-        lines: order?.sortedLines ?? request.lines,
-        total: order?.total ?? request.total,
+        lines: lines,
+        total: total,
+        view: view,
+        dollarRate: store.dollarRate,
         orderNumber: order?.orderNumber ?? request.orderNumber,
       );
     },
@@ -528,12 +546,16 @@ class _RequestDetailDialog extends StatelessWidget {
     required this.request,
     required this.lines,
     required this.total,
+    required this.view,
+    required this.dollarRate,
     required this.orderNumber,
   });
 
   final CatalogRequest request;
   final List<OrderLine> lines;
   final double total;
+  final MoneyCurrency view;
+  final double? dollarRate;
   final String? orderNumber;
 
   @override
@@ -639,7 +661,13 @@ class _RequestDetailDialog extends StatelessWidget {
                             ),
                             const SizedBox(width: 12),
                             Text(
-                              MoneyFormat.detailed(line.lineTotal),
+                              formatOrderAmount(
+                                line.shownLineTotal(
+                                  view,
+                                  currentRate: dollarRate,
+                                ),
+                                view,
+                              ),
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
@@ -660,7 +688,7 @@ class _RequestDetailDialog extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            MoneyFormat.detailed(total),
+                            formatOrderAmount(total, view),
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w800,
                               color: AppColors.terracotta,
@@ -709,4 +737,22 @@ String _linesLabel(CatalogRequest request) {
   if (names.length <= 3) return names.join('\n');
   final extra = names.length - 3;
   return '${names.take(3).join('\n')}\ny $extra más';
+}
+
+MoneyCurrency _notificationView(AppStore store) {
+  return moneyView(
+    showPricesInDollars: store.showPricesInDollars,
+    dollarRate: store.dollarRate,
+  );
+}
+
+double _notificationLine(AppStore store, OrderLine line) {
+  return line.shownLineTotal(
+    _notificationView(store),
+    currentRate: store.dollarRate,
+  );
+}
+
+String _notificationMoney(AppStore store, double value) {
+  return formatOrderAmount(value, _notificationView(store));
 }

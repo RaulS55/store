@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'map_value.dart';
+import 'money.dart';
 import 'stock_layer.dart';
 import 'sync_record.dart';
 
@@ -692,6 +693,7 @@ class Product {
     required this.brand,
     required this.price,
     this.salePrice,
+    this.priceCurrency = MoneyCurrency.ars,
     required this.images,
     required this.variants,
     this.equivalentSizes = const {},
@@ -713,6 +715,7 @@ class Product {
   final String brand;
   final double price;
   final double? salePrice;
+  final MoneyCurrency priceCurrency;
   final List<String> images;
   final List<ProductVariant> variants;
   final Map<String, String> equivalentSizes;
@@ -895,6 +898,14 @@ class Product {
 
   double get sellingPrice => onSale ? salePrice! : price;
 
+  /// List price in the currency it was typed.
+  MoneyQuote get listQuote =>
+      MoneyQuote(amount: price, currency: priceCurrency);
+
+  /// Price actually charged, in the same currency as [listQuote].
+  MoneyQuote get sellingQuote =>
+      MoneyQuote(amount: sellingPrice, currency: priceCurrency);
+
   static double? parseSalePrice(double price, dynamic raw) {
     final sale = raw is num ? raw.toDouble() : null;
     if (sale == null || !sale.isFinite || !price.isFinite) return null;
@@ -1075,6 +1086,9 @@ class Product {
       brand: (data['brand'] as String? ?? '').trim(),
       price: price,
       salePrice: parseSalePrice(price, data['salePrice']),
+      priceCurrency: MoneyCurrency.fromStorage(
+        data['priceCurrency'] as String?,
+      ),
       images: [for (final image in rawImages) '$image'],
       variants: [
         for (final variant in rawVariants)
@@ -1133,6 +1147,8 @@ class Product {
       'brand': brand.trim(),
       'price': price,
       if (onSale) 'salePrice': salePrice,
+      if (priceCurrency != MoneyCurrency.ars)
+        'priceCurrency': priceCurrency.name,
       'images': images,
       'variants': [for (final variant in variants) variant.toMap()],
       'equivalentSizes': storedEquivalentSizes,
@@ -1173,6 +1189,7 @@ class Product {
     double? price,
     double? salePrice,
     bool clearSalePrice = false,
+    MoneyCurrency? priceCurrency,
     List<String>? images,
     List<ProductVariant>? variants,
     Map<String, String>? equivalentSizes,
@@ -1194,6 +1211,7 @@ class Product {
       brand: brand ?? this.brand,
       price: price ?? this.price,
       salePrice: clearSalePrice ? null : (salePrice ?? this.salePrice),
+      priceCurrency: priceCurrency ?? this.priceCurrency,
       images: images ?? this.images,
       variants: variants ?? this.variants,
       equivalentSizes: equivalentSizes ?? this.equivalentSizes,

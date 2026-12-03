@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -7,7 +8,10 @@ import '../../data/app_store.dart';
 import '../../data/formatters.dart';
 import '../../data/gallery_picker.dart';
 import '../../data/image_compress.dart';
+import '../../data/money.dart';
+import '../../data/session_exception.dart';
 import '../../data/session_store.dart';
+import '../../models/company.dart';
 import '../../models/lot.dart';
 import '../../models/product.dart';
 import '../../theme/tokens.dart';
@@ -15,6 +19,7 @@ import '../../widgets/app_snack_bar.dart';
 import '../../widgets/product_image.dart';
 import '../../widgets/product_image_viewer.dart';
 import '../lots/lot_sheets.dart';
+import '../settings/dollar_rate_sheet.dart';
 import 'product_actions.dart';
 import 'variant_editor.dart';
 
@@ -39,6 +44,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
   late final TextEditingController _price;
   late final TextEditingController _salePrice;
   var _onSale = false;
+  var _priceCurrency = MoneyCurrency.ars;
   late final VariantDraft _draft;
   ApparelCategory? _category;
   String _categoryQuery = '';
@@ -64,13 +70,15 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final existing = widget.id == null ? null : store.productById(widget.id!);
     _name = TextEditingController(text: existing?.name ?? '');
     _sku = TextEditingController(text: existing?.sku ?? store.suggestedSku());
+    final currency = existing?.priceCurrency ?? MoneyCurrency.ars;
+    _priceCurrency = currency;
     _price = TextEditingController(
-      text: existing == null ? '' : MoneyFormat.grouped(existing.price),
+      text: existing == null ? '' : _priceText(existing.price, currency),
     );
     _onSale = existing?.onSale ?? false;
     _salePrice = TextEditingController(
       text: existing != null && existing.onSale
-          ? MoneyFormat.grouped(existing.salePrice!)
+          ? _priceText(existing.salePrice!, currency)
           : '',
     );
     _category = existing?.category;
@@ -278,8 +286,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
         category: store.resolveCategory(_categoryQuery),
         audience: _audience,
         brand: store.resolveBrand(_brandQuery),
-        price: MoneyFormat.parse(_price.text)!,
-        salePrice: _onSale ? MoneyFormat.parse(_salePrice.text) : null,
+        price: _parsePrice(_price.text)!,
+        salePrice: _onSale ? _parsePrice(_salePrice.text) : null,
+        priceCurrency: _priceCurrency,
         images: urls,
         variants: variants,
         equivalentSizes: byWeight ? const {} : _draft.storedEquivalentSizes,
@@ -648,13 +657,33 @@ class _ProductFormPageState extends State<ProductFormPage> {
         label: 'Precio de lista',
         required: true,
         icon: Icons.attach_money,
-        child: TextFormField(
-          controller: _price,
-          keyboardType: TextInputType.number,
-          inputFormatters: [MoneyFormat.inputFormatter],
-          decoration: const InputDecoration(hintText: 'Ej. 12.500'),
-          validator: _priceValidator,
-          onChanged: (_) => setState(() {}),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextFormField(
+                key: ValueKey('product-price-$_priceCurrency'),
+                controller: _price,
+                keyboardType: _priceCurrency == MoneyCurrency.usd
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : TextInputType.number,
+                inputFormatters: _priceInputs,
+                decoration: InputDecoration(hintText: _priceHint),
+                validator: _priceValidator,
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const ValueKey('product-price-currency'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                foregroundColor: AppColors.terracotta,
+              ),
+              onPressed: _saving ? null : () => unawaited(_toggleCurrency()),
+              child: Text(_priceCurrency == MoneyCurrency.usd ? 'USD' : 'ARS'),
+            ),
+          ],
         ),
       ),
       SwitchListTile(
@@ -673,9 +702,11 @@ class _ProductFormPageState extends State<ProductFormPage> {
           child: TextFormField(
             key: const ValueKey('product-sale-price'),
             controller: _salePrice,
-            keyboardType: TextInputType.number,
-            inputFormatters: [MoneyFormat.inputFormatter],
-            decoration: const InputDecoration(hintText: 'Ej. 9.900'),
+            keyboardType: _priceCurrency == MoneyCurrency.usd
+                ? const TextInputType.numberWithOptions(decimal: true)
+                : TextInputType.number,
+            inputFormatters: _priceInputs,
+            decoration: InputDecoration(hintText: _saleHint),
             validator: _salePriceValidator,
           ),
         ),
@@ -784,10 +815,118 @@ class _ProductFormPageState extends State<ProductFormPage> {
     return null;
   }
 
+  List<TextInputFormatter> get _priceInputs =>
+      _priceCurrency == MoneyCurrency.usd
+      ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))]
+      : [MoneyFormat.inputFormatter];
+
+  String get _priceHint =>
+      _priceCurrency == MoneyCurrency.usd ? 'Ej. 15,50' : 'Ej. 12.500';
+
+  String get _saleHint =>
+      _priceCurrency == MoneyCurrency.usd ? 'Ej. 9,90' : 'Ej. 9.900';
+
+  String _priceText(double value, MoneyCurrency currency) {
+    return currency == MoneyCurrency.usd
+        ? formatDecimalAmount(value)
+        : MoneyFormat.grouped(value);
+  }
+
+  double? _parsePrice(String raw) {
+    if (_priceCurrency == MoneyCurrency.usd) return parseDollarRate(raw);
+    return MoneyFormat.parse(raw);
+  }
+
+  String _convertText(
+    String raw, {
+    required MoneyCurrency from,
+    required MoneyCurrency to,
+    required double rate,
+  }) {
+    final parsed = from == MoneyCurrency.usd
+        ? parseDollarRate(raw)
+        : MoneyFormat.parse(raw);
+    if (parsed == null) return raw;
+    final converted = MoneyQuote(
+      amount: parsed,
+      currency: from,
+    ).amountIn(to, currentRate: rate);
+    if (converted == null) return raw;
+    return _priceText(converted, to);
+  }
+
+  Future<double?> _rateForDollars() async {
+    final store = context.read<AppStore>();
+    SessionStore? session;
+    try {
+      session = context.read<SessionStore>();
+    } on ProviderNotFoundException {
+      session = null;
+    }
+    final stored = normalizeDollarRate(
+      session?.company?.dollarRate ?? store.dollarRate,
+    );
+    if (stored != null) return stored;
+    if (session != null && !session.canEditCompanySettings) {
+      AppSnackBar.show(
+        context,
+        content: const Text('Cargá el valor del dólar en configuración.'),
+      );
+      return null;
+    }
+    final entered = await showDollarRateSheet(context);
+    if (!mounted || entered == null) return null;
+    final show =
+        session?.company?.showPricesInDollars ?? store.showPricesInDollars;
+    try {
+      if (session != null) {
+        await session.setCompanyDollar(
+          dollarRate: entered,
+          showPricesInDollars: show,
+        );
+      }
+    } on SessionException catch (error) {
+      if (!mounted) return null;
+      AppSnackBar.show(context, content: Text(error.message));
+      return null;
+    }
+    if (!mounted) return null;
+    context.read<AppStore>().applyDollarSettings(
+      dollarRate: entered,
+      showPricesInDollars: show,
+    );
+    return entered;
+  }
+
+  Future<void> _toggleCurrency() async {
+    final next = _priceCurrency == MoneyCurrency.usd
+        ? MoneyCurrency.ars
+        : MoneyCurrency.usd;
+    final rate = await _rateForDollars();
+    if (!mounted || rate == null) return;
+    setState(() {
+      _price.text = _convertText(
+        _price.text,
+        from: _priceCurrency,
+        to: next,
+        rate: rate,
+      );
+      if (_salePrice.text.trim().isNotEmpty) {
+        _salePrice.text = _convertText(
+          _salePrice.text,
+          from: _priceCurrency,
+          to: next,
+          rate: rate,
+        );
+      }
+      _priceCurrency = next;
+    });
+  }
+
   String? _priceValidator(String? value) {
     final required = _required(value);
     if (required != null) return required;
-    if (MoneyFormat.parse(value!) == null) {
+    if (_parsePrice(value!) == null) {
       return 'Ingresá un número';
     }
     return null;
@@ -797,9 +936,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
     if (!_onSale) return null;
     final required = _required(value);
     if (required != null) return required;
-    final sale = MoneyFormat.parse(value!);
+    final sale = _parsePrice(value!);
     if (sale == null) return 'Ingresá un número';
-    final list = MoneyFormat.parse(_price.text);
+    final list = _parsePrice(_price.text);
     if (list == null) return 'Primero ingresá el precio de lista';
     if (sale <= 0 || sale >= list) {
       return 'Tiene que ser menor al precio de lista';

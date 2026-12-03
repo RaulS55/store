@@ -1,4 +1,5 @@
 import 'filters.dart';
+import 'money.dart';
 import 'product.dart';
 
 bool matchesProductFilters({
@@ -11,6 +12,8 @@ bool matchesProductFilters({
   required ProductFilters filters,
   bool listOutOfStock = false,
   Iterable<String> catalogSizes = const [],
+  MoneyCurrency priceView = MoneyCurrency.ars,
+  double? dollarRate,
 }) {
   final q = searchQuery.trim().toLowerCase();
   final sizeQuery = catalogSizeQuery(q, catalogSizes);
@@ -80,10 +83,13 @@ bool matchesProductFilters({
   }
   if (filters.onlyOnSale && !product.onSale) return false;
   if (filters.onlyWithoutLot && product.hasLot) return false;
-  if (filters.minPrice != null && product.sellingPrice < filters.minPrice!) {
+  final price =
+      product.sellingQuote.amountIn(priceView, currentRate: dollarRate) ??
+      product.sellingPrice;
+  if (filters.minPrice != null && price < filters.minPrice!) {
     return false;
   }
-  if (filters.maxPrice != null && product.sellingPrice > filters.maxPrice!) {
+  if (filters.maxPrice != null && price > filters.maxPrice!) {
     return false;
   }
   return true;

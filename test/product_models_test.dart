@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:store_app/data/app_store.dart';
 import 'package:store_app/models/filters.dart';
+import 'package:store_app/models/money.dart';
 import 'package:store_app/models/product.dart';
 import 'package:store_app/models/product_filter.dart';
 import 'package:store_app/models/stock_layer.dart';
@@ -525,6 +526,41 @@ void main() {
     final missing = Product.fromMap('p-sale', base);
     expect(missing.onSale, isFalse);
     expect(missing.toMap().containsKey('salePrice'), isFalse);
+  });
+
+  test('a dollar price round-trips and an old price stays in pesos', () {
+    final pesos = testProduct(price: 1500);
+    expect(pesos.priceCurrency, MoneyCurrency.ars);
+    expect(pesos.toMap().containsKey('priceCurrency'), isFalse);
+    expect(
+      Product.fromMap(pesos.id, pesos.toMap()).priceCurrency,
+      MoneyCurrency.ars,
+    );
+
+    final dollars = pesos.copyWith(
+      price: 1,
+      salePrice: 0.8,
+      priceCurrency: MoneyCurrency.usd,
+    );
+    expect(dollars.onSale, isTrue);
+    final stored = Product.fromMap(dollars.id, dollars.toMap());
+    expect(stored.price, 1);
+    expect(stored.salePrice, 0.8);
+    expect(stored.priceCurrency, MoneyCurrency.usd);
+    expect(stored.toMap()['priceCurrency'], 'usd');
+    expect(
+      stored.sellingQuote.amountIn(MoneyCurrency.ars, currentRate: 1500),
+      1200,
+    );
+    expect(
+      stored.listQuote.amountIn(MoneyCurrency.ars, currentRate: 1600),
+      1600,
+    );
+    expect(stored.listQuote.amountIn(MoneyCurrency.usd, currentRate: 1600), 1);
+    expect(
+      stored.listQuote.amountIn(MoneyCurrency.ars, currentRate: 1500),
+      1500,
+    );
   });
 
   test('sale filter and price range use the selling price', () {
