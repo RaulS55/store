@@ -195,12 +195,14 @@ LotStats computeLotStats({
 
   final appSales = soldValue;
   final elsewhere = lot.shownSoldElsewhere(view, currentRate: currentRate);
-  final cost = lot.shownCost(view, currentRate: currentRate);
+  final cost = lot.shownEffectiveCost(view, currentRate: currentRate);
   final recovered = appSales + elsewhere;
   final garmentValue = availableValue + reservedValue + appSales;
   final expectedValue = garmentValue + elsewhere;
   final quantity = lot.quantity;
-  final rawUnit = quantity != null && quantity > 0 ? lot.derivedUnitCost : null;
+  final rawUnit = quantity != null && quantity > 0
+      ? lot.effectiveUnitCost
+      : null;
   final unitPrice = rawUnit == null
       ? null
       : _shown(

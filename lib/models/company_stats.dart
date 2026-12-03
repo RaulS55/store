@@ -154,7 +154,7 @@ CompanyStats computeCompanyStats({
   var soldElsewhere = 0.0;
   for (final lot in lots) {
     if (lot.isDeleted) continue;
-    lotCost += lot.shownCost(view, currentRate: currentRate);
+    lotCost += lot.shownEffectiveCost(view, currentRate: currentRate);
     soldElsewhere += lot.shownSoldElsewhere(view, currentRate: currentRate);
   }
 

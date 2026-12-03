@@ -651,6 +651,28 @@ void main() {
       expect(shares.single.available, 2);
     },
   );
+
+  test('transport expense raises cost, profit base and unit price', () {
+    final lot = testLot(
+      id: 'l1',
+      cost: 40000,
+      quantity: 10,
+      unitCost: 4000,
+    ).copyWith(transportExpense: 8000);
+    final stats = computeLotStats(
+      lot: lot,
+      products: [testProduct(lotId: 'l1', stock: 8, price: 15000)],
+      openOrders: const [],
+      closedOrders: const [],
+    );
+    expect(lot.cost, 40000);
+    expect(lot.unitCost, 4000);
+    expect(stats.unitPrice, 4800);
+    expect(stats.expectedValue, 120000);
+    expect(stats.expectedProfit, 72000);
+    expect(stats.currentProfit, 0);
+    expect(stats.recoveryRemainingPercent, 100);
+  });
 }
 
 Product _shareProduct({

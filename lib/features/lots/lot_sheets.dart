@@ -10,10 +10,12 @@ import '../../data/session_store.dart';
 import '../../models/company.dart';
 import '../../models/lot.dart';
 import '../../models/product.dart';
+import '../../models/transport.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_snack_bar.dart';
 import '../customers/customer_sheets.dart';
 import '../settings/dollar_rate_sheet.dart';
+import '../transports/transport_sheets.dart';
 
 Future<Lot?> showLotForm(
   BuildContext context, {
@@ -54,6 +56,11 @@ class _LotFormSheetState extends State<_LotFormSheet> {
   late final TextEditingController _soldElsewhere;
   late DateTime _date;
   late _LotMeasure _measure;
+  var _transportId = '';
+  var _transportQuery = '';
+  var _transportPickerVersion = 0;
+  var _transportReady = false;
+  String? _transportError;
   var _costCurrency = MoneyCurrency.ars;
   var _soldCurrency = MoneyCurrency.ars;
   var _saving = false;
@@ -92,6 +99,17 @@ class _LotFormSheetState extends State<_LotFormSheet> {
     _cost.addListener(_recalculateUnit);
     _quantity.addListener(_recalculateUnit);
     _weight.addListener(_recalculateUnit);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_transportReady) return;
+    _transportReady = true;
+    final id = widget.lot?.transportId ?? '';
+    _transportId = id;
+    final transport = context.read<AppStore>().transportById(id);
+    _transportQuery = transport?.displayName ?? '';
   }
 
   @override
@@ -251,6 +269,8 @@ class _LotFormSheetState extends State<_LotFormSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            _transportField(context),
+            const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -385,6 +405,14 @@ class _LotFormSheetState extends State<_LotFormSheet> {
         ? null
         : cost / quantity;
     final sold = _parseMoney(_soldElsewhere.text, _soldCurrency) ?? 0;
+    final transport = _chosenTransport(store);
+    if (_transportQuery.trim().isNotEmpty && transport == null) {
+      setState(() {
+        _saving = false;
+        _transportError = 'Elegí un transporte de la lista';
+      });
+      return;
+    }
     try {
       final now = DateTime.now().toUtc();
       final lot = Lot(
@@ -414,6 +442,8 @@ class _LotFormSheetState extends State<_LotFormSheet> {
               )
             : null,
         date: DateTime.utc(_date.year, _date.month, _date.day),
+        transportId: _chosenTransport(store)?.id ?? '',
+        transportExpense: _keptTransportExpense(store, existing),
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         deletedAt: existing?.deletedAt,
@@ -533,6 +563,118 @@ class _LotFormSheetState extends State<_LotFormSheet> {
       }
     });
     if (costField) _recalculateUnit();
+  }
+
+  Transport? _chosenTransport(AppStore store) {
+    final query = _transportQuery.trim();
+    if (query.isEmpty) return null;
+    final selected = store.transportById(_transportId);
+    if (selected != null &&
+        selected.displayName.toLowerCase() == query.toLowerCase()) {
+      return selected;
+    }
+    return store.resolveTransport(query);
+  }
+
+  double _keptTransportExpense(AppStore store, Lot? existing) {
+    final transport = _chosenTransport(store);
+    if (transport == null || existing == null) return 0;
+    if (transport.id != existing.transportId) return 0;
+    return existing.transportExpense;
+  }
+
+  Widget _transportField(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Autocomplete<Transport>(
+                key: ValueKey('lot-transport-field-$_transportPickerVersion'),
+                initialValue: TextEditingValue(text: _transportQuery),
+                displayStringForOption: (transport) => transport.displayName,
+                optionsBuilder: (value) {
+                  return context.read<AppStore>().transportSuggestions(
+                    value.text,
+                  );
+                },
+                onSelected: (transport) {
+                  setState(() {
+                    _transportQuery = transport.displayName;
+                    _transportId = transport.id;
+                    _transportError = null;
+                  });
+                },
+                fieldViewBuilder:
+                    (context, controller, focusNode, onFieldSubmitted) {
+                      return TextField(
+                        key: const ValueKey('lot-transport'),
+                        controller: controller,
+                        focusNode: focusNode,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Transporte (opcional)',
+                          hintText: 'Ej. Envío marzo',
+                        ),
+                        onChanged: (value) {
+                          _transportQuery = value;
+                          final selected = context
+                              .read<AppStore>()
+                              .resolveTransport(value);
+                          _transportId = selected?.id ?? '';
+                          if (_transportError != null) {
+                            setState(() => _transportError = null);
+                          }
+                        },
+                        onSubmitted: (_) => onFieldSubmitted(),
+                      );
+                    },
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              key: const ValueKey('add-lot-transport'),
+              tooltip: 'Nuevo transporte',
+              onPressed: _createTransport,
+              style: IconButton.styleFrom(
+                foregroundColor: AppColors.terracotta,
+                backgroundColor: Theme.of(context).brightness == Brightness.dark
+                    ? AppColors.terracotta.withValues(alpha: 0.16)
+                    : AppColors.terracottaChip,
+                fixedSize: const Size(48, 48),
+                padding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
+              ),
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+        if (_transportError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _transportError!,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.stockLow),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _createTransport() async {
+    final created = await showTransportForm(context);
+    if (!mounted || created == null) return;
+    setState(() {
+      _transportId = created.id;
+      _transportQuery = created.displayName;
+      _transportPickerVersion++;
+      _transportError = null;
+    });
   }
 }
 

@@ -23,6 +23,8 @@ class Lot {
     this.soldElsewhereCurrency = MoneyCurrency.ars,
     this.soldElsewhereExchangeRate,
     this.date,
+    this.transportId = '',
+    this.transportExpense = 0,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
@@ -40,6 +42,8 @@ class Lot {
   final MoneyCurrency soldElsewhereCurrency;
   final double? soldElsewhereExchangeRate;
   final DateTime? date;
+  final String transportId;
+  final double transportExpense;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? deletedAt;
@@ -105,6 +109,45 @@ class Lot {
         unit;
   }
 
+  /// Precio de compra más el gasto de transporte, en la moneda del lote.
+  double get effectiveCost =>
+      cost + (transportExpense > 0 ? transportExpense : 0);
+
+  /// Unitario de compra. Con gasto de transporte, sale de la suma.
+  double? get effectiveUnitCost {
+    if (transportExpense <= 0) return derivedUnitCost;
+    if (byWeight) return effectiveCost / weightKg!;
+    final qty = quantity;
+    if (qty == null || qty <= 0) return null;
+    return effectiveCost / qty;
+  }
+
+  double shownTransportExpense(MoneyCurrency view, {double? currentRate}) {
+    if (transportExpense <= 0) return 0;
+    return MoneyQuote(
+          amount: transportExpense,
+          currency: costCurrency,
+          frozenRate: costExchangeRate,
+        ).amountIn(view, currentRate: currentRate) ??
+        transportExpense;
+  }
+
+  double shownEffectiveCost(MoneyCurrency view, {double? currentRate}) {
+    return shownCost(view, currentRate: currentRate) +
+        shownTransportExpense(view, currentRate: currentRate);
+  }
+
+  double? shownEffectiveUnitCost(MoneyCurrency view, {double? currentRate}) {
+    final unit = effectiveUnitCost;
+    if (unit == null) return null;
+    return MoneyQuote(
+          amount: unit,
+          currency: costCurrency,
+          frozenRate: costExchangeRate,
+        ).amountIn(view, currentRate: currentRate) ??
+        unit;
+  }
+
   factory Lot.fromMap(String id, Map<String, dynamic> map) {
     final data = coerceStringKeyMap(map);
     final record = SyncRecord.fromMap(id, data);
@@ -135,6 +178,8 @@ class Lot {
       soldElsewhereExchangeRate: (data['soldElsewhereExchangeRate'] as num?)
           ?.toDouble(),
       date: parseOptionalMapDate(data['date']),
+      transportId: (data['transportId'] as String? ?? '').trim(),
+      transportExpense: (data['transportExpense'] as num?)?.toDouble() ?? 0,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       deletedAt: record.deletedAt,
@@ -162,6 +207,8 @@ class Lot {
       if (soldElsewhereExchangeRate != null)
         'soldElsewhereExchangeRate': soldElsewhereExchangeRate,
       'date': date?.toUtc().toIso8601String(),
+      'transportId': transportId.trim(),
+      'transportExpense': transportExpense,
     };
   }
 
@@ -178,6 +225,8 @@ class Lot {
     MoneyCurrency? soldElsewhereCurrency,
     double? soldElsewhereExchangeRate,
     DateTime? date,
+    String? transportId,
+    double? transportExpense,
     DateTime? createdAt,
     DateTime? updatedAt,
     DateTime? deletedAt,
@@ -197,6 +246,8 @@ class Lot {
       soldElsewhereExchangeRate:
           soldElsewhereExchangeRate ?? this.soldElsewhereExchangeRate,
       date: date ?? this.date,
+      transportId: transportId ?? this.transportId,
+      transportExpense: transportExpense ?? this.transportExpense,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,

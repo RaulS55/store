@@ -3,11 +3,13 @@ import '../models/expense.dart';
 import '../models/lot.dart';
 import '../models/order.dart';
 import '../models/product.dart';
+import '../models/transport.dart';
 import 'customer_access.dart';
 import 'expense_access.dart';
 import 'lot_access.dart';
 import 'order_access.dart';
 import 'product_access.dart';
+import 'transport_access.dart';
 
 abstract class IncrementalProductAccess implements ProductAccess {
   Future<List<Product>> fetchChanged(String companyId, DateTime? since);
@@ -37,4 +39,10 @@ abstract class IncrementalExpenseAccess implements ExpenseAccess {
   Future<List<Expense>> fetchChanged(String companyId, DateTime? since);
 
   Stream<List<Expense>> watchChanged(String companyId, DateTime since);
+}
+
+abstract class IncrementalTransportAccess implements TransportAccess {
+  Future<List<Transport>> fetchChanged(String companyId, DateTime? since);
+
+  Stream<List<Transport>> watchChanged(String companyId, DateTime since);
 }

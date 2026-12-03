@@ -67,6 +67,14 @@ class MorePage extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.go('/lotes'),
             ),
+          if (session.canManageLots)
+            ListTile(
+              leading: const Icon(Icons.local_shipping_outlined),
+              title: const Text('Transportes'),
+              subtitle: const Text('Gastos de envío repartidos en los lotes'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/transportes'),
+            ),
           if (session.canViewBusinessStats)
             ListTile(
               leading: const Icon(Icons.bar_chart_outlined),

@@ -192,6 +192,7 @@ class _LotStats extends StatelessWidget {
     final recovery = _RecoveryCard(
       percent: recoveredPercent,
       profit: stats.currentProfit,
+      includesTransport: lot.transportExpense > 0,
     );
     final garments = _Section(
       title: 'Prendas',
@@ -334,10 +335,15 @@ class _CategorySection extends StatelessWidget {
 }
 
 class _RecoveryCard extends StatelessWidget {
-  const _RecoveryCard({required this.percent, required this.profit});
+  const _RecoveryCard({
+    required this.percent,
+    required this.profit,
+    this.includesTransport = false,
+  });
 
   final double percent;
   final double profit;
+  final bool includesTransport;
 
   @override
   Widget build(BuildContext context) {
@@ -382,7 +388,9 @@ class _RecoveryCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Porcentaje del precio del lote ya cubierto con lo vendido en la app y por otro medio.',
+                    includesTransport
+                        ? 'Porcentaje del precio del lote más los gastos de transporte ya cubierto con lo vendido en la app y por otro medio.'
+                        : 'Porcentaje del precio del lote ya cubierto con lo vendido en la app y por otro medio.',
                     style: theme.bodySmall?.copyWith(color: AppColors.slate),
                   ),
                 ],
@@ -691,7 +699,14 @@ class _CifrasBody extends StatelessWidget {
     }
 
     final cost = lot.shownCost(view, currentRate: rate);
-    final unit = lot.shownUnitCost(view, currentRate: rate);
+    final transportExpense = lot.shownTransportExpense(view, currentRate: rate);
+    final effectiveCost = cost + transportExpense;
+    final purchaseUnit = lot.shownUnitCost(view, currentRate: rate);
+    final unitWithExpenses = lot.shownEffectiveUnitCost(
+      view,
+      currentRate: rate,
+    );
+    final unitLabel = lot.byWeight ? 'Precio por kilo' : 'Precio unitario';
     final elsewhere = lot.shownSoldElsewhere(view, currentRate: rate);
     final profitColor = stats.currentProfit > 0 ? AppColors.stockOk : null;
     final expectedProfitColor = stats.expectedProfit > 0
@@ -717,6 +732,31 @@ class _CifrasBody extends StatelessWidget {
             ),
           ],
         ),
+        if (transportExpense > 0) ...[
+          const SizedBox(height: 12),
+          _MoneyPair(
+            color: AppColors.terracotta,
+            label: 'Gastos de transporte',
+            value: money(transportExpense),
+          ),
+          _MoneyPair(
+            color: AppColors.charcoal,
+            label: 'Precio con gastos',
+            value: money(effectiveCost),
+          ),
+          if (purchaseUnit != null)
+            _MoneyPair(
+              color: AppColors.slate,
+              label: unitLabel,
+              value: money(purchaseUnit),
+            ),
+          if (unitWithExpenses != null)
+            _MoneyPair(
+              color: AppColors.slate,
+              label: '$unitLabel con gastos',
+              value: money(unitWithExpenses),
+            ),
+        ],
         const SizedBox(height: 16),
         Text(
           'Total esperado',
@@ -751,16 +791,16 @@ class _CifrasBody extends StatelessWidget {
         const SizedBox(height: 8),
         _ExpectedProfit(
           value: money(stats.expectedProfit),
-          percent: _expectedProfitPercent(stats.expectedProfit, cost),
+          percent: _expectedProfitPercent(stats.expectedProfit, effectiveCost),
           valueColor: expectedProfitColor,
         ),
-        if (lot.byWeight && unit != null)
+        if (transportExpense <= 0 && lot.byWeight && purchaseUnit != null)
           _StatLine(
             icon: Icons.sell_outlined,
             label: 'Precio por kilo',
-            value: money(unit),
+            value: money(purchaseUnit),
           )
-        else if (stats.unitPrice != null)
+        else if (transportExpense <= 0 && stats.unitPrice != null)
           _StatLine(
             icon: Icons.sell_outlined,
             label: 'Precio unitario',

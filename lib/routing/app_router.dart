@@ -27,6 +27,8 @@ import '../features/settings/settings_page.dart';
 import '../features/stats/stats_page.dart';
 import '../features/stock/stock_page.dart';
 import '../features/team/team_page.dart';
+import '../features/transports/transport_detail_page.dart';
+import '../features/transports/transports_page.dart';
 import '../widgets/app_shell.dart';
 
 GoRouter createRouter(
@@ -190,6 +192,24 @@ GoRouter createRouter(
             ],
           ),
           GoRoute(
+            path: '/transportes',
+            pageBuilder: (context, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: const TransportsPage(),
+            ),
+            routes: [
+              GoRoute(
+                path: ':transportId',
+                pageBuilder: (context, state) => NoTransitionPage(
+                  key: state.pageKey,
+                  child: TransportDetailPage(
+                    transportId: state.pathParameters['transportId']!,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
             path: '/estadisticas',
             pageBuilder: (context, state) =>
                 NoTransitionPage(key: state.pageKey, child: const StatsPage()),
@@ -254,7 +274,9 @@ String? sessionRedirect(SessionStore session, String path, {String? resume}) {
     if (path == '/estadisticas' && !session.canViewBusinessStats) {
       return '/';
     }
-    if ((path == '/montones' || path.startsWith('/lotes')) &&
+    if ((path == '/montones' ||
+            path.startsWith('/lotes') ||
+            path.startsWith('/transportes')) &&
         !session.canManageLots) {
       return '/';
     }

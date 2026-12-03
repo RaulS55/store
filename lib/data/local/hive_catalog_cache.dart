@@ -12,6 +12,7 @@ class CatalogCollection {
   static const orders = 'orders';
   static const lots = 'lots';
   static const expenses = 'expenses';
+  static const transports = 'transports';
 }
 
 class HiveCatalogCache {
@@ -21,6 +22,7 @@ class HiveCatalogCache {
     required Box<dynamic> orders,
     required Box<dynamic> lots,
     required Box<dynamic> expenses,
+    required Box<dynamic> transports,
     required Box<dynamic> meta,
     this.persistent = true,
   }) : _products = products,
@@ -28,6 +30,7 @@ class HiveCatalogCache {
        _orders = orders,
        _lots = lots,
        _expenses = expenses,
+       _transports = transports,
        _meta = meta;
 
   static const schemaVersion = 2;
@@ -37,6 +40,7 @@ class HiveCatalogCache {
   final Box<dynamic> _orders;
   final Box<dynamic> _lots;
   final Box<dynamic> _expenses;
+  final Box<dynamic> _transports;
   final Box<dynamic> _meta;
   final bool persistent;
 
@@ -73,6 +77,7 @@ class HiveCatalogCache {
       openBox(catalogOrdersBox),
       openBox(catalogLotsBox),
       openBox(catalogExpensesBox),
+      openBox(catalogTransportsBox),
       openBox(catalogMetaBox),
     ]);
     return HiveCatalogCache(
@@ -81,7 +86,8 @@ class HiveCatalogCache {
       orders: boxes[2],
       lots: boxes[3],
       expenses: boxes[4],
-      meta: boxes[5],
+      transports: boxes[5],
+      meta: boxes[6],
     );
   }
 
@@ -95,6 +101,7 @@ class HiveCatalogCache {
       orders: await _openMemoryBox('$catalogOrdersBox$suffix', cipher),
       lots: await _openMemoryBox('$catalogLotsBox$suffix', cipher),
       expenses: await _openMemoryBox('$catalogExpensesBox$suffix', cipher),
+      transports: await _openMemoryBox('$catalogTransportsBox$suffix', cipher),
       meta: await _openMemoryBox('$catalogMetaBox$suffix', cipher),
       persistent: false,
     );
@@ -120,6 +127,8 @@ class HiveCatalogCache {
         return _lots;
       case CatalogCollection.expenses:
         return _expenses;
+      case CatalogCollection.transports:
+        return _transports;
       default:
         throw ArgumentError.value(collection, 'collection');
     }
@@ -306,6 +315,7 @@ class HiveCatalogCache {
       CatalogCollection.orders,
       CatalogCollection.lots,
       CatalogCollection.expenses,
+      CatalogCollection.transports,
     ]) {
       await _deleteCompanyCollection(companyId, collection);
       await _meta.delete(_syncKey(companyId, collection));

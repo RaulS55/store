@@ -46,6 +46,12 @@ class AppShell extends StatelessWidget {
       Icons.inventory_2_outlined,
     ),
     _Dest(
+      '/transportes',
+      'Transportes',
+      Icons.local_shipping_rounded,
+      Icons.local_shipping_outlined,
+    ),
+    _Dest(
       '/estadisticas',
       'Estadísticas',
       Icons.bar_chart_rounded,
@@ -116,7 +122,9 @@ class AppShell extends StatelessWidget {
 
   static bool _canShow(SessionStore session, _Dest dest) {
     if (dest.path == '/equipo') return session.canViewTeam;
-    if (dest.path == '/lotes') return session.canManageLots;
+    if (dest.path == '/lotes' || dest.path == '/transportes') {
+      return session.canManageLots;
+    }
     if (dest.path == '/estadisticas') return session.canViewBusinessStats;
     return true;
   }
@@ -176,6 +184,9 @@ bool _hideMobileNav(String location) {
     return true;
   }
   if (location.startsWith('/lotes/') && location != '/lotes') {
+    return true;
+  }
+  if (location.startsWith('/transportes/') && location != '/transportes') {
     return true;
   }
   return false;

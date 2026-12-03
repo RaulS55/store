@@ -656,7 +656,6 @@ class _ProductFormPageState extends State<ProductFormPage> {
       _LabeledField(
         label: 'Precio de lista',
         required: true,
-        icon: Icons.attach_money,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

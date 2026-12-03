@@ -24,11 +24,13 @@ import 'data/firestore_expense_access.dart';
 import 'data/firestore_lot_access.dart';
 import 'data/firestore_order_access.dart';
 import 'data/firestore_product_access.dart';
+import 'data/firestore_transport_access.dart';
 import 'data/local/cached_customer_access.dart';
 import 'data/local/cached_expense_access.dart';
 import 'data/local/cached_lot_access.dart';
 import 'data/local/cached_order_access.dart';
 import 'data/local/cached_product_access.dart';
+import 'data/local/cached_transport_access.dart';
 import 'data/local/catalog_cart_cache.dart';
 import 'data/local/hive_bootstrap.dart';
 import 'data/local/hive_catalog_cache.dart';
@@ -123,6 +125,10 @@ class _ModaStockAppState extends State<ModaStockApp> {
         customers: CachedCustomerAccess(remote: customerAccess, cache: cache),
         orderAccess: CachedOrderAccess(remote: orderAccess, cache: cache),
         lotAccess: CachedLotAccess(remote: FirestoreLotAccess(), cache: cache),
+        transportAccess: CachedTransportAccess(
+          remote: FirestoreTransportAccess(),
+          cache: cache,
+        ),
         expenseAccess: CachedExpenseAccess(
           remote: FirestoreExpenseAccess(),
           cache: cache,

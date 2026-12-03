@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
 import '../../data/formatters.dart';
+import '../../data/money.dart';
 import '../../models/lot.dart';
 import '../../models/lot_stats.dart';
 import '../../theme/tokens.dart';
@@ -142,6 +143,18 @@ class _LotCard extends StatelessWidget {
     final name = lot.name.trim().isEmpty ? 'Lote' : lot.name.trim();
     final percent = stats?.recoveredPercent ?? 0;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final store = context.watch<AppStore>();
+    final view = moneyView(
+      showPricesInDollars: store.showPricesInDollars,
+      dollarRate: store.dollarRate,
+    );
+    final transportExpense = lot.shownTransportExpense(
+      view,
+      currentRate: store.dollarRate,
+    );
+    final transportMoney = view == MoneyCurrency.usd
+        ? formatQuotedAmount(transportExpense, view)
+        : MoneyFormat.compact(transportExpense);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -166,6 +179,16 @@ class _LotCard extends StatelessWidget {
                         context,
                       ).textTheme.bodySmall?.copyWith(color: AppColors.slate),
                     ),
+                    if (transportExpense > 0) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Gastos de transporte $transportMoney',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.terracotta,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     if (stats != null) ...[
                       const SizedBox(height: 10),
                       Row(

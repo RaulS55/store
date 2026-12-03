@@ -16,6 +16,8 @@ import '../models/product.dart';
 import '../models/product_filter.dart';
 import '../models/stock_layer.dart';
 import '../models/record_source.dart';
+import '../models/transport.dart';
+import '../models/transport_split.dart';
 import 'catalog_request_access.dart';
 import 'customer_access.dart';
 import 'expense_access.dart';
@@ -29,6 +31,7 @@ import 'product_access.dart';
 import 'product_filter_host.dart';
 import 'product_image_cache.dart';
 import 'session_exception.dart';
+import 'transport_access.dart';
 
 enum SaveStockResult { saved, unchanged, insufficient }
 
@@ -46,6 +49,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     CustomerAccess? customers,
     OrderAccess? orderAccess,
     LotAccess? lotAccess,
+    TransportAccess? transportAccess,
     ExpenseAccess? expenseAccess,
     CatalogRequestAccess? catalogRequests,
     ImageAccess? images,
@@ -55,6 +59,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
        _customerAccess = customers,
        _orderAccess = orderAccess,
        _lotAccess = lotAccess,
+       _transportAccess = transportAccess,
        _expenseAccess = expenseAccess,
        _requestAccess = catalogRequests,
        _imageAccess = images,
@@ -65,6 +70,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   final CustomerAccess? _customerAccess;
   final OrderAccess? _orderAccess;
   final LotAccess? _lotAccess;
+  final TransportAccess? _transportAccess;
   final ExpenseAccess? _expenseAccess;
   final CatalogRequestAccess? _requestAccess;
   final ImageAccess? _imageAccess;
@@ -74,6 +80,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   StreamSubscription<List<Customer>>? _customersSub;
   StreamSubscription<List<DraftOrder>>? _ordersSub;
   StreamSubscription<List<Lot>>? _lotsSub;
+  StreamSubscription<List<Transport>>? _transportsSub;
   StreamSubscription<List<Expense>>? _expensesSub;
   StreamSubscription<List<CatalogRequest>>? _requestsSub;
   String? _companyId;
@@ -83,6 +90,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   List<Product> _products = [];
   List<Customer> _customers = [];
   List<Lot> _lots = [];
+  List<Transport> _transports = [];
   List<Expense> _expenses = [];
   final List<DraftOrder> orders = [];
   final List<DraftOrder> closedOrders = [];
@@ -105,6 +113,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   int _draftSeq = 0;
   int _customerSeq = 0;
   int _lotSeq = 0;
+  int _transportSeq = 0;
   int _expenseSeq = 0;
   String? activeOrderId;
   String? lastAddedOrderId;
@@ -128,6 +137,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   List<Product> get products => List.unmodifiable(_products);
   List<Customer> get customers => List.unmodifiable(_customers);
   List<Lot> get lots => List.unmodifiable(_lots);
+  List<Transport> get transports => List.unmodifiable(_transports);
   List<Expense> get expenses => List.unmodifiable(_expenses);
 
   List<CatalogRequest> get pendingCatalogRequests => [
@@ -243,18 +253,21 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       _customersSub?.cancel();
       _ordersSub?.cancel();
       _lotsSub?.cancel();
+      _transportsSub?.cancel();
       _expensesSub?.cancel();
       _requestsSub?.cancel();
       _productsSub = null;
       _customersSub = null;
       _ordersSub = null;
       _lotsSub = null;
+      _transportsSub = null;
       _expensesSub = null;
       _requestsSub = null;
       _companyId = companyId;
       _products = [];
       _customers = [];
       _lots = [];
+      _transports = [];
       _expenses = [];
       _catalogRequests = [];
       _busyRequests.clear();
@@ -267,11 +280,14 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       notifyListeners();
     } else if (_watchLots != watchLots) {
       _lotsSub?.cancel();
+      _transportsSub?.cancel();
       _expensesSub?.cancel();
       _lotsSub = null;
+      _transportsSub = null;
       _expensesSub = null;
       if (!watchLots) {
         _lots = [];
+        _transports = [];
         _expenses = [];
         notifyListeners();
       }
@@ -344,6 +360,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     }
     if (watchLots) {
       _subscribeLots(companyId);
+      _subscribeTransports(companyId);
       _subscribeExpenses(companyId);
     }
   }
@@ -364,6 +381,26 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
           },
           onError: (Object error) {
             _log('Lots watch failed: $error');
+          },
+        );
+  }
+
+  void _subscribeTransports(String companyId) {
+    if (_transportsSub != null) return;
+    final transportAccess = _transportAccess;
+    if (transportAccess == null) return;
+    _transportsSub = transportAccess
+        .watchTransports(companyId)
+        .listen(
+          (list) {
+            _transports = [
+              for (final transport in list)
+                if (!transport.isDeleted) transport,
+            ];
+            notifyListeners();
+          },
+          onError: (Object error) {
+            _log('Transports watch failed: $error');
           },
         );
   }
@@ -499,6 +536,23 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     final access = _lotAccess;
     if (companyId == null || access == null) return;
     await access.saveLot(companyId, lot);
+  }
+
+  Transport _stampTransport(Transport transport) {
+    final now = DateTime.now().toUtc();
+    final existing = transportById(transport.id);
+    return transport.copyWith(
+      createdAt: existing?.createdAt ?? transport.createdAt,
+      updatedAt: now,
+      deletedAt: existing?.deletedAt ?? transport.deletedAt,
+    );
+  }
+
+  Future<void> _persistTransport(Transport transport) async {
+    final companyId = _companyId;
+    final access = _transportAccess;
+    if (companyId == null || access == null) return;
+    await access.saveTransport(companyId, transport);
   }
 
   Expense _stampExpense(Expense expense) {
@@ -726,6 +780,51 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     return lot.displayName.toLowerCase().contains(q) ||
         lot.name.toLowerCase().contains(q) ||
         lot.dateLabel.toLowerCase().contains(q);
+  }
+
+  Transport? transportById(String id) {
+    if (id.trim().isEmpty) return null;
+    for (final transport in _transports) {
+      if (transport.id == id) return transport;
+    }
+    return null;
+  }
+
+  List<Transport> transportSuggestions(String query) {
+    final q = query.trim().toLowerCase();
+    return [
+      for (final transport in _transports)
+        if (q.isEmpty || _transportMatchesQuery(transport, q)) transport,
+    ];
+  }
+
+  Transport? resolveTransport(String raw) {
+    final query = raw.trim();
+    if (query.isEmpty) return null;
+    final q = query.toLowerCase();
+    for (final transport in _transports) {
+      if (transport.displayName.toLowerCase() == q) return transport;
+    }
+    for (final transport in _transports) {
+      final name = transport.name.trim();
+      if (name.isNotEmpty && name.toLowerCase() == q) return transport;
+    }
+    return null;
+  }
+
+  bool _transportMatchesQuery(Transport transport, String q) {
+    return transport.displayName.toLowerCase().contains(q) ||
+        transport.name.toLowerCase().contains(q) ||
+        transport.dateLabel.toLowerCase().contains(q);
+  }
+
+  List<Lot> lotsForTransport(String transportId) {
+    final id = transportId.trim();
+    if (id.isEmpty) return const [];
+    return [
+      for (final lot in _lots)
+        if (lot.transportId == id) lot,
+    ];
   }
 
   LotStats statsForLot(Lot lot) {
@@ -1325,26 +1424,176 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
   }
 
   Future<void> upsertLot(Lot lot) async {
+    final previous = lotById(lot.id);
     final next = _stampLot(lot);
-    final index = _lots.indexWhere((item) => item.id == next.id);
-    if (index >= 0) {
-      _lots[index] = next;
-    } else {
-      _lots.insert(0, next);
-    }
+    _putLot(next);
     notifyListeners();
     await _persistLot(next);
+    await _syncTransportAfterLotChange(previous, next);
   }
 
   Future<void> deleteLot(String lotId) async {
     final existing = lotById(lotId);
     if (existing == null) return;
+    final transportId = existing.transportId;
     final next = _stampLot(
-      existing.copyWith(deletedAt: DateTime.now().toUtc()),
+      existing.copyWith(
+        deletedAt: DateTime.now().toUtc(),
+        transportId: '',
+        transportExpense: 0,
+      ),
     );
     await _persistLot(next);
     _lots.removeWhere((lot) => lot.id == lotId);
     notifyListeners();
+    await _redistributeTransport(transportId);
+  }
+
+  Future<void> upsertTransport(Transport transport) async {
+    final previous = transportById(transport.id);
+    final next = _stampTransport(transport);
+    _putTransport(next);
+    notifyListeners();
+    await _persistTransport(next);
+    final expensesChanged =
+        previous != null &&
+        (previous.expenses != next.expenses ||
+            previous.currency != next.currency ||
+            previous.exchangeRate != next.exchangeRate);
+    if (expensesChanged) await _redistributeTransport(next.id);
+  }
+
+  Future<void> deleteTransport(String transportId) async {
+    final existing = transportById(transportId);
+    if (existing == null) return;
+    for (final lot in lotsForTransport(transportId)) {
+      await _writeLot(lot.copyWith(transportId: '', transportExpense: 0));
+    }
+    final next = _stampTransport(
+      existing.copyWith(deletedAt: DateTime.now().toUtc(), clearSplit: true),
+    );
+    await _persistTransport(next);
+    _transports.removeWhere((transport) => transport.id == transportId);
+    notifyListeners();
+  }
+
+  /// Guarda el modo y reparte. Devuelve false si el proporcional no aplica.
+  Future<bool> distributeTransport(
+    String transportId,
+    TransportSplit split,
+  ) async {
+    final transport = transportById(transportId);
+    if (transport == null) return false;
+    final members = _membersForSplit(transportId);
+    final result = _split(transport.copyWith(split: split), members);
+    if (!result.applied) return false;
+    final next = _stampTransport(transport.copyWith(split: split));
+    _putTransport(next);
+    notifyListeners();
+    await _persistTransport(next);
+    await _writeShares(result);
+    return true;
+  }
+
+  Future<void> setTransportLots(String transportId, List<String> lotIds) async {
+    final selected = {
+      for (final id in lotIds)
+        if (id.trim().isNotEmpty) id.trim(),
+    };
+    final touched = <String>{transportId};
+    for (final lot in [..._lots]) {
+      final chosen = selected.contains(lot.id);
+      final onThis = lot.transportId == transportId;
+      if (onThis && !chosen) {
+        await _writeLot(lot.copyWith(transportId: '', transportExpense: 0));
+      } else if (chosen && !onThis) {
+        if (lot.transportId.isNotEmpty) touched.add(lot.transportId);
+        await _writeLot(
+          lot.copyWith(transportId: transportId, transportExpense: 0),
+        );
+      }
+    }
+    for (final id in touched) {
+      await _redistributeTransport(id);
+    }
+  }
+
+  void _putLot(Lot lot) {
+    final index = _lots.indexWhere((item) => item.id == lot.id);
+    if (index >= 0) {
+      _lots[index] = lot;
+    } else {
+      _lots.insert(0, lot);
+    }
+  }
+
+  void _putTransport(Transport transport) {
+    final index = _transports.indexWhere((item) => item.id == transport.id);
+    if (index >= 0) {
+      _transports[index] = transport;
+    } else {
+      _transports.insert(0, transport);
+    }
+  }
+
+  Future<void> _writeLot(Lot lot) async {
+    final next = _stampLot(lot);
+    _putLot(next);
+    notifyListeners();
+    await _persistLot(next);
+  }
+
+  Future<void> _syncTransportAfterLotChange(Lot? previous, Lot next) async {
+    final oldId = previous?.transportId ?? '';
+    final newId = next.transportId;
+    final costChanged =
+        previous != null &&
+        (previous.cost != next.cost ||
+            previous.costCurrency != next.costCurrency ||
+            previous.costExchangeRate != next.costExchangeRate);
+    if (oldId.isNotEmpty && (oldId != newId || costChanged)) {
+      await _redistributeTransport(oldId);
+    }
+    if (newId.isNotEmpty && newId != oldId) {
+      await _redistributeTransport(newId);
+    }
+  }
+
+  Future<void> _redistributeTransport(String transportId) async {
+    final transport = transportById(transportId);
+    if (transport == null || transport.split == null) return;
+    final result = _split(transport, _membersForSplit(transportId));
+    if (!result.applied) return;
+    await _writeShares(result);
+  }
+
+  List<Lot> _membersForSplit(String transportId) {
+    final members = lotsForTransport(transportId);
+    members.sort((a, b) => a.id.compareTo(b.id));
+    return members;
+  }
+
+  TransportSplitResult _split(Transport transport, List<Lot> members) {
+    return splitTransportExpenses(
+      expenses: transport.expenses,
+      currency: transport.currency,
+      exchangeRate: transport.exchangeRate,
+      split: transport.split,
+      lots: members,
+      currentRate: dollarRate,
+    );
+  }
+
+  Future<void> _writeShares(TransportSplitResult result) async {
+    final amounts = {
+      for (final share in result.shares) share.lotId: share.amount,
+    };
+    for (final entry in amounts.entries) {
+      final lot = lotById(entry.key);
+      if (lot == null) continue;
+      if ((lot.transportExpense - entry.value).abs() < 0.001) continue;
+      await _writeLot(lot.copyWith(transportExpense: entry.value));
+    }
   }
 
   Expense? expenseById(String id) {
@@ -2488,6 +2737,16 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     return 'l$_lotSeq';
   }
 
+  String nextTransportId() {
+    final companyId = _companyId;
+    final access = _transportAccess;
+    if (companyId != null && access != null) {
+      return access.nextTransportId(companyId);
+    }
+    _transportSeq += 1;
+    return 't$_transportSeq';
+  }
+
   String nextExpenseId() {
     final companyId = _companyId;
     final access = _expenseAccess;
@@ -2504,6 +2763,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     _customersSub?.cancel();
     _ordersSub?.cancel();
     _lotsSub?.cancel();
+    _transportsSub?.cancel();
     _expensesSub?.cancel();
     _requestsSub?.cancel();
     super.dispose();
