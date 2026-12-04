@@ -274,12 +274,7 @@ class _StockColumnText extends StatelessWidget {
       fontWeight: FontWeight.w600,
     );
     if (product.byWeight) {
-      return Text(
-        product.weightKg <= 0
-            ? 'Sin stock'
-            : '${KiloFormat.of(product.weightKg)} kg',
-        style: style,
-      );
+      return Text(weightGarmentStock(product), style: style);
     }
     if (product.isOutOfStock) {
       return Text('Sin stock', style: style);

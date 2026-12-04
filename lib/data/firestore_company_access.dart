@@ -427,6 +427,14 @@ class FirestoreCompanyAccess implements CompanyAccess {
     });
   }
 
+  @override
+  Future<void> updateCompanyInvoiceCustomerName(
+    String companyId,
+    bool enabled,
+  ) {
+    return _updateCompany(companyId, {'includeCustomerNameInInvoice': enabled});
+  }
+
   Future<void> _updateCompany(
     String companyId,
     Map<String, dynamic> data,

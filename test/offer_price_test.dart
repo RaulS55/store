@@ -5,6 +5,7 @@ import 'package:store_app/data/app_store.dart';
 import 'package:store_app/data/catalog_guest_store.dart';
 import 'package:store_app/models/company.dart';
 import 'package:store_app/models/money.dart';
+import 'package:store_app/theme/tokens.dart';
 import 'package:store_app/widgets/offer_price.dart';
 
 import 'fakes/catalog_harness.dart';
@@ -39,7 +40,12 @@ void main() {
 
     store.applyDollarSettings(dollarRate: 1600, showPricesInDollars: true);
     await tester.pump();
+    expect(find.text(r'ARS$1.600'), findsOneWidget);
     expect(find.text(r'US$1'), findsOneWidget);
+    final pesos = tester.widget<Text>(find.text(r'ARS$1.600'));
+    final dollars = tester.widget<Text>(find.text(r'US$1'));
+    expect(dollars.style?.color, AppColors.stockOk);
+    expect(dollars.style!.fontSize!, lessThan(pesos.style!.fontSize!));
   });
 
   testWidgets('a peso garment keeps its pesos and moves only in dollars', (
@@ -68,6 +74,7 @@ void main() {
 
     store.applyDollarSettings(dollarRate: 2000, showPricesInDollars: true);
     await tester.pump();
+    expect(find.text(r'ARS$1.500'), findsOneWidget);
     expect(find.text(r'US$0,75'), findsOneWidget);
   });
 

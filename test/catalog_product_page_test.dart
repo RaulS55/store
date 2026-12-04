@@ -193,6 +193,48 @@ void main() {
     expect(bindings.storeFor('co1').cartCount, 1);
   });
 
+  testWidgets('a garment hidden from the catalog looks out of stock', (
+    tester,
+  ) async {
+    _setPhoneView(tester);
+    final companies = FakeCompanyAccess()
+      ..companies['co1'] = Company(
+        id: 'co1',
+        name: 'Moda Stock',
+        ownerId: 'u1',
+        createdAt: DateTime.utc(2026, 9, 11),
+      );
+    final products = FakeProductAccess();
+    await products.saveProduct(
+      'co1',
+      testProduct().copyWith(images: _images, hiddenFromCatalog: true),
+    );
+    final bindings = CatalogBindings(
+      companies: companies,
+      products: products,
+      customers: FakeCustomerAccess(),
+      orders: FakeOrderAccess(),
+      requests: FakeCatalogRequestAccess(),
+    );
+    await bindings.storeFor('co1').ready;
+    addTearDown(bindings.dispose);
+    await tester.pumpWidget(_app(bindings));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sin stock'), findsWidgets);
+    expect(find.text('Agregar al pedido'), findsNothing);
+    expect(find.text('Disponible'), findsNothing);
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Sin stock'),
+    );
+    expect(button.onPressed, isNull);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Sin stock'));
+    await tester.pump();
+    expect(bindings.storeFor('co1').cartCount, 0);
+    expect(products.products['co1']!['p-test']!.stock, 10);
+  });
+
   testWidgets('client catalog can add several sizes of the same color', (
     tester,
   ) async {

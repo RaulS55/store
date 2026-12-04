@@ -6,6 +6,7 @@ import 'package:store_app/data/formatters.dart';
 import 'package:store_app/data/product_filter_host.dart';
 import 'package:store_app/features/settings/settings_page.dart';
 import 'package:store_app/models/company.dart';
+import 'package:store_app/models/company_role.dart';
 import 'package:store_app/models/product.dart';
 
 import 'fakes/catalog_harness.dart';
@@ -163,62 +164,74 @@ void main() {
       ApparelCategory.remeras,
       ApparelCategory.jeans,
     ]);
-    expect(store.visibleCategories, isNot(contains(ApparelCategory.musculosas)));
+    expect(
+      store.visibleCategories,
+      isNot(contains(ApparelCategory.musculosas)),
+    );
     expect(store.categoryChoices(), contains(ApparelCategory.musculosas));
   });
 
-  test('stock filters list categories and audiences with more garments first', () async {
-    final store = AppStore();
-    await store.upsertProduct(testProduct(id: 'p-r1'));
-    await store.upsertProduct(
-      testProduct(id: 'p-j1', sku: 'TST-0002', category: ApparelCategory.jeans),
-    );
-    await store.upsertProduct(
-      testProduct(id: 'p-j2', sku: 'TST-0003', category: ApparelCategory.jeans),
-    );
-    await store.upsertProduct(
-      testProduct(
-        id: 'p-m1',
-        sku: 'TST-0004',
-        category: ApparelCategory.jeans,
-        audience: ApparelAudience.mujer,
-      ),
-    );
-    await store.upsertProduct(
-      testProduct(
-        id: 'p-m2',
-        sku: 'TST-0005',
-        category: ApparelCategory.jeans,
-        audience: ApparelAudience.mujer,
-      ),
-    );
-    await store.upsertProduct(
-      testProduct(
-        id: 'p-h1',
-        sku: 'TST-0006',
-        category: ApparelCategory.jeans,
-        audience: ApparelAudience.hombre,
-      ),
-    );
+  test(
+    'stock filters list categories and audiences with more garments first',
+    () async {
+      final store = AppStore();
+      await store.upsertProduct(testProduct(id: 'p-r1'));
+      await store.upsertProduct(
+        testProduct(
+          id: 'p-j1',
+          sku: 'TST-0002',
+          category: ApparelCategory.jeans,
+        ),
+      );
+      await store.upsertProduct(
+        testProduct(
+          id: 'p-j2',
+          sku: 'TST-0003',
+          category: ApparelCategory.jeans,
+        ),
+      );
+      await store.upsertProduct(
+        testProduct(
+          id: 'p-m1',
+          sku: 'TST-0004',
+          category: ApparelCategory.jeans,
+          audience: ApparelAudience.mujer,
+        ),
+      );
+      await store.upsertProduct(
+        testProduct(
+          id: 'p-m2',
+          sku: 'TST-0005',
+          category: ApparelCategory.jeans,
+          audience: ApparelAudience.mujer,
+        ),
+      );
+      await store.upsertProduct(
+        testProduct(
+          id: 'p-h1',
+          sku: 'TST-0006',
+          category: ApparelCategory.jeans,
+          audience: ApparelAudience.hombre,
+        ),
+      );
 
-    expect(store.visibleCategories, [
-      ApparelCategory.jeans,
-      ApparelCategory.remeras,
-    ]);
-    expect(store.visibleAudiences, [
-      ApparelAudience.mujer,
-      ApparelAudience.hombre,
-    ]);
-  });
+      expect(store.visibleCategories, [
+        ApparelCategory.jeans,
+        ApparelCategory.remeras,
+      ]);
+      expect(store.visibleAudiences, [
+        ApparelAudience.mujer,
+        ApparelAudience.hombre,
+      ]);
+    },
+  );
 
   test('stock filters hide audience when only one public is used', () async {
     final store = AppStore();
     expect(store.visibleAudiences, isEmpty);
     expect(store.showAudienceFilter, isFalse);
 
-    await store.upsertProduct(
-      testProduct(audience: ApparelAudience.mujer),
-    );
+    await store.upsertProduct(testProduct(audience: ApparelAudience.mujer));
     expect(store.visibleAudiences, [ApparelAudience.mujer]);
     expect(store.showAudienceFilter, isFalse);
 
@@ -226,11 +239,7 @@ void main() {
     expect(store.filteredProducts, hasLength(1));
 
     await store.upsertProduct(
-      testProduct(
-        id: 'p-h',
-        sku: 'TST-0002',
-        audience: ApparelAudience.hombre,
-      ),
+      testProduct(id: 'p-h', sku: 'TST-0002', audience: ApparelAudience.hombre),
     );
     expect(store.visibleAudiences, [
       ApparelAudience.hombre,
@@ -383,4 +392,75 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('customer name on invoices stays on the company', (tester) async {
+    final store = AppStore();
+    final session = await signedInOwnerSession();
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: store),
+          ChangeNotifierProvider.value(value: session),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SettingsPage())),
+      ),
+    );
+
+    final nameSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Nombre del cliente en la factura',
+    );
+    await tester.ensureVisible(nameSwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(nameSwitch);
+    await tester.pumpAndSettle();
+
+    expect(session.company?.includeCustomerNameInInvoice, isTrue);
+    expect(store.includeCustomerNameInInvoice, isTrue);
+    expect(
+      find.text('El nombre del cliente aparece en la factura'),
+      findsOneWidget,
+    );
+
+    final reloaded = AppStore()
+      ..setIncludeCustomerNameInInvoice(
+        session.company!.includeCustomerNameInInvoice,
+      );
+    expect(reloaded.includeCustomerNameInInvoice, isTrue);
+  });
+
+  testWidgets(
+    'an employee sees the customer name setting and cannot change it',
+    (tester) async {
+      final session = await signedInMemberSession(role: CompanyRole.employee);
+      addTearDown(session.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: AppStore()),
+            ChangeNotifierProvider.value(value: session),
+          ],
+          child: const MaterialApp(home: Scaffold(body: SettingsPage())),
+        ),
+      );
+
+      final nameSwitch = find.widgetWithText(
+        SwitchListTile,
+        'Nombre del cliente en la factura',
+      );
+      await tester.ensureVisible(nameSwitch);
+      await tester.pumpAndSettle();
+
+      final tile = tester.widget<SwitchListTile>(nameSwitch);
+      expect(tile.onChanged, isNull);
+      expect(tile.value, isFalse);
+
+      await tester.tap(nameSwitch);
+      await tester.pumpAndSettle();
+      expect(session.company?.includeCustomerNameInInvoice, isFalse);
+    },
+  );
 }

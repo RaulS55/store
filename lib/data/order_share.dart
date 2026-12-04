@@ -22,7 +22,7 @@ class OrderShare {
     for (final line in order.sortedLines) {
       buffer.writeln(
         '• ${line.quantity}× ${_itemName(line, showCode)} '
-        '(${line.variant.size} · ${line.variant.color}) — '
+        '(${line.optionLabel}) — '
         '${money(_lineAmount(line, view, dollarRate: dollarRate, liveOf: liveOf))}',
       );
     }
@@ -152,7 +152,7 @@ class OrderShare {
     for (final line in lines) {
       buffer.writeln(
         '• ${line.quantity}× ${_catalogItemName(line)} '
-        '(${line.variant.size} · ${line.variant.color}) — '
+        '(${line.optionLabel}) — '
         '${MoneyFormat.detailed(_pesos(line, dollarRate: dollarRate, liveOf: liveOf))}',
       );
     }

@@ -660,7 +660,7 @@ class _DollarSettingsState extends State<_DollarSettings> {
     }
     final formatted = formatDollarRate(rate);
     if (view.show) {
-      return 'Cotización $formatted. La vista de precios queda en dólares.';
+      return 'Cotización $formatted. El dólar aparece junto al precio.';
     }
     return 'Cotización $formatted. La vista de precios queda en pesos.';
   }
@@ -727,15 +727,56 @@ class _InvoiceProductCodeSettings extends StatelessWidget {
 class _InvoiceCustomerNameSettings extends StatelessWidget {
   const _InvoiceCustomerNameSettings();
 
+  bool _canEdit(BuildContext context) {
+    try {
+      return context.watch<SessionStore>().canEditCompanySettings;
+    } on ProviderNotFoundException {
+      return true;
+    }
+  }
+
+  bool _enabled(BuildContext context) {
+    try {
+      final company = context.watch<SessionStore>().company;
+      if (company != null) return company.includeCustomerNameInInvoice;
+    } on ProviderNotFoundException {
+      // The settings tests open this page without a session.
+    }
+    return context.watch<AppStore>().includeCustomerNameInInvoice;
+  }
+
+  Future<void> _apply(BuildContext context, bool enabled) async {
+    final store = context.read<AppStore>();
+    SessionStore? session;
+    try {
+      session = context.read<SessionStore>();
+    } on ProviderNotFoundException {
+      session = null;
+    }
+    if (session == null) {
+      store.setIncludeCustomerNameInInvoice(enabled);
+      return;
+    }
+    try {
+      await session.setIncludeCustomerNameInInvoice(enabled);
+      if (!context.mounted) return;
+      context.read<AppStore>().setIncludeCustomerNameInInvoice(enabled);
+    } on SessionException catch (error) {
+      if (!context.mounted) return;
+      AppSnackBar.show(context, content: Text(error.message));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<AppStore>();
+    final enabled = _enabled(context);
+    final canEdit = _canEdit(context);
     return SwitchListTile(
-      value: store.includeCustomerNameInInvoice,
-      onChanged: store.setIncludeCustomerNameInInvoice,
+      value: enabled,
+      onChanged: canEdit ? (value) => unawaited(_apply(context, value)) : null,
       title: const Text('Nombre del cliente en la factura'),
       subtitle: Text(
-        store.includeCustomerNameInInvoice
+        enabled
             ? 'El nombre del cliente aparece en la factura'
             : 'Desactivado. La factura no muestra el nombre.',
       ),

@@ -361,6 +361,17 @@ class FakeCompanyAccess implements CompanyAccess {
     );
   }
 
+  @override
+  Future<void> updateCompanyInvoiceCustomerName(
+    String companyId,
+    bool enabled,
+  ) async {
+    final company = _requireCompany(companyId);
+    companies[companyId] = company.copyWith(
+      includeCustomerNameInInvoice: enabled,
+    );
+  }
+
   Company _requireCompany(String companyId) {
     final company = companies[companyId];
     if (company == null) {

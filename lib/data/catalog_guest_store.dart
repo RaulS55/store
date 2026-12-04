@@ -174,7 +174,7 @@ class CatalogGuestStore extends ChangeNotifier implements ProductFilterHost {
           catalogSizes: allSizes,
           dollarRate: company?.dollarRate,
         ))
-          product,
+          product.forClientCatalog,
     ]..sort(compareProductsByUpdate);
     return withOutOfStockLast(list, sizes: focusedSizes);
   }
@@ -187,7 +187,9 @@ class CatalogGuestStore extends ChangeNotifier implements ProductFilterHost {
 
   Product? productById(String id) {
     for (final product in _allProducts) {
-      if (product.id == id && !product.isDeleted) return product;
+      if (product.id == id && !product.isDeleted) {
+        return product.forClientCatalog;
+      }
     }
     return null;
   }

@@ -99,6 +99,12 @@ class InvoiceDocument {
   }
 
   static String lineDetail(OrderLine line) {
+    if (line.product.byWeight) {
+      return [
+        if (line.product.categoryLabel.isNotEmpty) line.product.categoryLabel,
+        'Por kilo',
+      ].join(' · ');
+    }
     return [
       if (line.product.categoryLabel.isNotEmpty) line.product.categoryLabel,
       'Talle ${line.variant.size}',

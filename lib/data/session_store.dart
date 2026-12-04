@@ -296,6 +296,14 @@ class SessionStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setIncludeCustomerNameInInvoice(bool enabled) async {
+    final current = _requireOwnerOrAdmin();
+    await _access.updateCompanyInvoiceCustomerName(current.company.id, enabled);
+    _company = current.company.copyWith(includeCustomerNameInInvoice: enabled);
+    await _persistSessionCache();
+    notifyListeners();
+  }
+
   Future<void> setCompanyRubro(CompanyRubro rubro) async {
     final current = _requireOwnerOrAdmin();
     await _access.updateCompanyRubro(current.company.id, rubro);

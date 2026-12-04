@@ -655,7 +655,9 @@ class _RequestDetailDialog extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                '${line.quantity}× ${line.variantSku} · ${line.product.name} ${line.variant.size}',
+                                line.product.byWeight
+                                    ? '${line.quantity}× ${line.variantSku} · ${line.product.name}'
+                                    : '${line.quantity}× ${line.variantSku} · ${line.product.name} ${line.variant.size}',
                                 style: theme.textTheme.bodyMedium,
                               ),
                             ),
@@ -732,7 +734,9 @@ String _orderLabel(CatalogRequest request) {
 String _linesLabel(CatalogRequest request) {
   final names = [
     for (final line in request.lines)
-      '${line.quantity}× ${line.variantSku} · ${line.product.name} ${line.variant.size}',
+      line.product.byWeight
+          ? '${line.quantity}× ${line.variantSku} · ${line.product.name}'
+          : '${line.quantity}× ${line.variantSku} · ${line.product.name} ${line.variant.size}',
   ];
   if (names.length <= 3) return names.join('\n');
   final extra = names.length - 3;

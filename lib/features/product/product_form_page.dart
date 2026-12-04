@@ -54,7 +54,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
   String? _lotId;
   var _lotPickerVersion = 0;
   var _byWeight = false;
+  var _hiddenFromCatalog = false;
   late final TextEditingController _weight;
+  late final TextEditingController _pieces;
   late final TextEditingController _sizeRange;
   final List<_ProductImageDraft> _images = [];
   String? _error;
@@ -89,17 +91,24 @@ class _ProductFormPageState extends State<ProductFormPage> {
     _lotQuery = existingLot?.displayName ?? '';
     _lotId = existingLot?.id;
     _byWeight = existing?.byWeight ?? false;
+    _hiddenFromCatalog = existing?.hiddenFromCatalog ?? false;
     _weight = TextEditingController(
       text: existing != null && existing.byWeight
           ? KiloFormat.of(existing.weightKg)
           : '',
     );
+    _pieces = TextEditingController(
+      text: existing != null && existing.byWeight && existing.pieceCount > 0
+          ? '${existing.pieceCount}'
+          : '',
+    );
     _sizeRange = TextEditingController(text: existing?.sizeRange ?? '');
+    final weight = existing?.byWeight ?? false;
     _draft = VariantDraft(
-      sizes: existing?.sizes,
-      colors: existing?.colors,
-      variants: existing?.variants,
-      equivalentSizes: existing?.equivalentSizes,
+      sizes: weight ? const [] : existing?.sizes,
+      colors: weight ? const [] : existing?.colors,
+      variants: weight ? const [] : existing?.variants,
+      equivalentSizes: weight ? const {} : existing?.equivalentSizes,
     );
     if (existing != null) {
       _images.addAll([
@@ -116,6 +125,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
     _price.dispose();
     _salePrice.dispose();
     _weight.dispose();
+    _pieces.dispose();
     _sizeRange.dispose();
     super.dispose();
   }
@@ -199,6 +209,11 @@ class _ProductFormPageState extends State<ProductFormPage> {
       setState(() => _error = 'Ingresá los kilos');
       return;
     }
+    final pieces = _byWeight ? int.tryParse(_pieces.text.trim()) : null;
+    if (_byWeight && (pieces == null || pieces <= 0)) {
+      setState(() => _error = 'Ingresá la cantidad');
+      return;
+    }
     final existing = widget.id == null ? null : store.productById(widget.id!);
     final now = DateTime.now().toUtc();
     final canAssignLot = context.read<SessionStore?>()?.canManageLots ?? false;
@@ -212,12 +227,38 @@ class _ProductFormPageState extends State<ProductFormPage> {
         setState(() => _error = 'Elegí un lote por kilo');
         return;
       }
+      final assignment = Product.assignLots(
+        previous: existing,
+        variants: [
+          ProductVariant(
+            size: Product.pieceSize,
+            color: Product.pieceColor,
+            stock: pieces!,
+          ),
+        ],
+        addedLotId: canAssignLot ? chosen : null,
+        canAssignLot: canAssignLot,
+        isEditing: isEditing,
+        receivedAt: now,
+      );
+      if (assignment.lotChangeBlocked) {
+        setState(
+          () => _error =
+              'Esta prenda tiene unidades en más de un lote. El lote no se cambió.',
+        );
+        return;
+      }
+      if (assignment.needsLot) {
+        setState(() => _error = 'Elegí el lote de las unidades nuevas');
+        return;
+      }
       await _saveProduct(
         store: store,
         existing: existing,
         now: now,
-        variants: const [],
-        lotId: canAssignLot ? (chosen ?? '') : (existing?.lotId ?? ''),
+        variants: assignment.variants,
+        lotId: assignment.lotId,
+        movedFromLotId: assignment.movedFromLotId,
         byWeight: true,
         weightKg: kilos!,
         sizeRange: _sizeRange.text.trim(),
@@ -299,6 +340,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
         byWeight: byWeight,
         weightKg: weightKg,
         sizeRange: sizeRange,
+        hiddenFromCatalog: _hiddenFromCatalog,
       );
       await store.upsertProduct(product);
       final fromLot = movedFromLotId;
@@ -427,6 +469,23 @@ class _ProductFormPageState extends State<ProductFormPage> {
               if (KiloFormat.parse(value ?? '') == null) {
                 return 'Ingresá los kilos';
               }
+              return null;
+            },
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const ValueKey('product-piece-count'),
+            controller: _pieces,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(
+              labelText: 'Cantidad',
+              hintText: 'Ej. 24',
+            ),
+            validator: (value) {
+              if (!_byWeight) return null;
+              final count = int.tryParse((value ?? '').trim());
+              if (count == null || count <= 0) return 'Ingresá la cantidad';
               return null;
             },
           ),
@@ -689,6 +748,20 @@ class _ProductFormPageState extends State<ProductFormPage> {
         value: _onSale,
         onChanged: (value) => setState(() => _onSale = value),
         title: const Text('En oferta'),
+        contentPadding: EdgeInsets.zero,
+        activeThumbColor: Colors.white,
+        activeTrackColor: AppColors.terracotta,
+      ),
+      SwitchListTile(
+        key: const ValueKey('hide-from-catalog'),
+        value: _hiddenFromCatalog,
+        onChanged: _saving
+            ? null
+            : (value) => setState(() => _hiddenFromCatalog = value),
+        title: const Text('Ocultar en catálogo'),
+        subtitle: const Text(
+          'El cliente la ve sin stock. El stock del negocio no cambia.',
+        ),
         contentPadding: EdgeInsets.zero,
         activeThumbColor: Colors.white,
         activeTrackColor: AppColors.terracotta,

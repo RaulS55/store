@@ -72,7 +72,7 @@ void main() {
     expect(store.dollarRate, 1500);
     expect(store.showPricesInDollars, isTrue);
     expect(
-      find.text('Cotización 1.500. La vista de precios queda en dólares.'),
+      find.text('Cotización 1.500. El dólar aparece junto al precio.'),
       findsOneWidget,
     );
 
@@ -203,7 +203,7 @@ void main() {
     expect(tile.value, isTrue);
     expect(field.enabled, isFalse);
     expect(
-      find.text('Cotización 1.600. La vista de precios queda en dólares.'),
+      find.text('Cotización 1.600. El dólar aparece junto al precio.'),
       findsOneWidget,
     );
 

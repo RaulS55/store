@@ -83,6 +83,7 @@ class Company {
     List<String> facebook = const [],
     double? dollarRate,
     bool showPricesInDollars = false,
+    this.includeCustomerNameInInvoice = false,
   }) : instagram = normalizeSocialAccounts(instagram),
        tiktok = normalizeSocialAccounts(tiktok),
        facebook = normalizeSocialAccounts(facebook),
@@ -102,6 +103,7 @@ class Company {
   final List<String> facebook;
   final double? dollarRate;
   final bool showPricesInDollars;
+  final bool includeCustomerNameInInvoice;
 
   String get whatsappDigits => (phone ?? '').replaceAll(RegExp(r'\D'), '');
 
@@ -131,6 +133,7 @@ class Company {
       facebook: socialAccountsFromStorage(map['facebook']),
       dollarRate: dollarRate,
       showPricesInDollars: map['showPricesInDollars'] == true,
+      includeCustomerNameInInvoice: map['includeCustomerNameInInvoice'] == true,
     );
   }
 
@@ -147,6 +150,7 @@ class Company {
       'facebook': storedSocialAccounts(facebook),
       'dollarRate': dollarRate,
       'showPricesInDollars': showPricesInDollars,
+      'includeCustomerNameInInvoice': includeCustomerNameInInvoice,
     };
   }
 
@@ -163,6 +167,7 @@ class Company {
     List<String>? facebook,
     Object? dollarRate = _unset,
     bool? showPricesInDollars,
+    bool? includeCustomerNameInInvoice,
   }) {
     return Company(
       id: id ?? this.id,
@@ -179,6 +184,8 @@ class Company {
           ? this.dollarRate
           : dollarRate as double?,
       showPricesInDollars: showPricesInDollars ?? this.showPricesInDollars,
+      includeCustomerNameInInvoice:
+          includeCustomerNameInInvoice ?? this.includeCustomerNameInInvoice,
     );
   }
 }

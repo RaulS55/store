@@ -121,6 +121,10 @@ class OrderLine {
 
   String get variantSku => product.variantSku(variant);
 
+  /// Talle y color de la línea. Una prenda por kilo no muestra el talle interno.
+  String get optionLabel =>
+      product.byWeight ? 'Por kilo' : '${variant.size} · ${variant.color}';
+
   double get listPrice => product.price;
 
   bool get hasCustomPrice => unitPriceOverride != null;

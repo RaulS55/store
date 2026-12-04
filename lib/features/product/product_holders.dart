@@ -240,6 +240,26 @@ class _HolderTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (product?.byWeight == true) {
+      final units = holder.quantity == 1 ? '1 u.' : '${holder.quantity} u.';
+      final number = holder.order.orderNumber.trim();
+      final orderLabel = number.isEmpty ? 'Pedido' : number;
+      return ListTile(
+        key: ValueKey('product-holder-${holder.key}'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(holder.order.customer.name),
+        subtitle: Text(
+          'Por kilo · $units\n$orderLabel · ${holder.order.status.label}',
+        ),
+        isThreeLine: true,
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () {
+          final router = GoRouter.maybeOf(context);
+          Navigator.of(context).pop();
+          router?.push('/pedido/${holder.order.id}');
+        },
+      );
+    }
     final size = holder.variant.size.trim();
     final equivalent = product?.equivalentSizeFor(size) ?? size;
     final sizeLabel = size.isEmpty

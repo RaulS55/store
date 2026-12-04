@@ -1011,6 +1011,43 @@ void main() {
     store.setSearch('urban');
     expect(store.visibleProducts.map((p) => p.id), ['p-in']);
   });
+
+  test(
+    'a garment hidden from the catalog looks out of stock to the client',
+    () async {
+      final companies = FakeCompanyAccess()..companies['co1'] = _company();
+      final products = FakeProductAccess();
+      await products.saveProduct(
+        'co1',
+        testProduct(
+          id: 'p-hide',
+          name: 'Campera oculta',
+          stock: 6,
+        ).copyWith(hiddenFromCatalog: true),
+      );
+      await products.saveProduct('co1', testProduct(id: 'p-in'));
+      final store = await _store(
+        companies: companies,
+        products: products,
+        customers: FakeCustomerAccess(),
+        orders: FakeOrderAccess(),
+        requests: FakeCatalogRequestAccess(),
+      );
+      addTearDown(store.dispose);
+
+      final shown = store.visibleProducts.singleWhere((p) => p.id == 'p-hide');
+      expect(shown.isOutOfStock, isTrue);
+      expect(shown.stock, 0);
+      expect(store.visibleProducts.map((p) => p.id), contains('p-in'));
+      expect(products.products['co1']!['p-hide']!.stock, 6);
+      expect(products.products['co1']!['p-hide']!.isOutOfStock, isFalse);
+
+      final client = store.productById('p-hide')!;
+      expect(client.isOutOfStock, isTrue);
+      store.addToCart(client, client.variants.first);
+      expect(store.pendingCartLines, isEmpty);
+    },
+  );
 }
 
 class _HangingCompanyAccess extends FakeCompanyAccess {

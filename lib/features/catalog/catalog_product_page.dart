@@ -13,6 +13,7 @@ import '../../widgets/product_equivalent_sizes.dart';
 import '../../widgets/product_image.dart';
 import '../../widgets/product_meta_chips.dart';
 import '../../widgets/product_phone_gallery.dart';
+import '../../widgets/qty_stepper.dart';
 import '../../widgets/stock_dot.dart';
 import '../../widgets/variant_picker.dart';
 import '../product/product_share_button.dart';
@@ -52,6 +53,7 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
   int _index = 0;
   VariantSelection _selection = const VariantSelection();
   final Map<String, int> _quantities = {};
+  var _pieceQty = 1;
   String? _prefetchedId;
 
   @override
@@ -80,7 +82,27 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
     return VariantSelection.effective(product, _selection);
   }
 
+  int _pieceQuantity(Product product) {
+    final cap = product.pieceCount < 1 ? 1 : product.pieceCount;
+    if (_pieceQty < 1) return 1;
+    if (_pieceQty > cap) return cap;
+    return _pieceQty;
+  }
+
   void _add(CatalogGuestStore store, Product product) {
+    if (product.byWeight) {
+      final variant = product.pieceVariant;
+      if (variant == null || variant.stock <= 0) return;
+      store.addToCart(product, variant, quantity: _pieceQuantity(product));
+      if (!mounted) return;
+      setState(() => _pieceQty = 1);
+      AppSnackBar.show(
+        context,
+        key: const ValueKey('catalog-added-snackbar'),
+        content: Text('Agregamos ${product.name} al pedido.'),
+      );
+      return;
+    }
     final variants = _effective(product).addableVariants(product);
     if (variants.isEmpty) return;
     for (final variant in variants) {
@@ -138,7 +160,9 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
     final selection = _effective(product);
     final images = product.images.isEmpty ? [''] : product.images;
     final variants = selection.addableVariants(product);
-    final canAdd = variants.isNotEmpty;
+    final canAdd = product.byWeight
+        ? product.pieceCount > 0
+        : variants.isNotEmpty;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -210,9 +234,7 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
                           const SizedBox(width: 6),
                           Text(
                             product.byWeight
-                                ? (product.weightKg <= 0
-                                      ? 'Sin stock'
-                                      : '${KiloFormat.of(product.weightKg)} kg')
+                                ? weightGarmentStock(product)
                                 : product.stock <= 0
                                 ? 'Sin stock'
                                 : 'Disponible',
@@ -282,17 +304,47 @@ class _CatalogProductViewState extends State<_CatalogProductView> {
           ],
         ),
       ),
-      bottomNavigationBar: product.byWeight
+      bottomNavigationBar: product.byWeight && product.pieceCount <= 0
           ? null
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: FilledButton.icon(
-                  onPressed: canAdd ? () => _add(store, product) : null,
-                  icon: const Icon(Icons.add_shopping_cart_outlined),
-                  label: Text(
-                    product.stock <= 0 ? 'Sin stock' : 'Agregar al pedido',
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (product.byWeight) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Cantidad',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          QtyStepper(
+                            key: const ValueKey('weight-piece-qty'),
+                            value: _pieceQuantity(product),
+                            max: product.pieceCount,
+                            onChanged: (value) =>
+                                setState(() => _pieceQty = value),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    FilledButton.icon(
+                      onPressed: canAdd ? () => _add(store, product) : null,
+                      icon: const Icon(Icons.add_shopping_cart_outlined),
+                      label: Text(
+                        product.byWeight
+                            ? 'Agregar al pedido'
+                            : product.stock <= 0
+                            ? 'Sin stock'
+                            : 'Agregar al pedido',
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

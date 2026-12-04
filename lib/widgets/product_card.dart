@@ -30,10 +30,7 @@ class _WeightStock extends StatelessWidget {
           children: [
             StockDot(low: out),
             const SizedBox(width: 6),
-            Text(
-              out ? 'Sin stock' : '${KiloFormat.of(product.weightKg)} kg',
-              style: style,
-            ),
+            Text(weightGarmentStock(product), style: style),
           ],
         ),
         if (range.isNotEmpty) ...[
@@ -168,7 +165,9 @@ class ProductCard extends StatelessWidget {
                                   const SizedBox(width: 4),
                                   Text(
                                     product.byWeight
-                                        ? (product.weightKg <= 0
+                                        ? (product.pieceCount > 0
+                                              ? '${product.pieceCount}'
+                                              : product.weightKg <= 0
                                               ? '0 kg'
                                               : '${KiloFormat.of(product.weightKg)} kg')
                                         : '${product.stock}',

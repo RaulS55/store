@@ -476,6 +476,35 @@ void main() {
     expect(store.productById('p-own')!.name, 'Campera XL');
   });
 
+  testWidgets('hiding a garment from the catalog keeps business stock', (
+    tester,
+  ) async {
+    _setTallView(tester);
+    final store = AppStore();
+    await store.upsertProduct(testProduct(id: 'p-own', stock: 6));
+    await tester.pumpWidget(_formApp(store, productId: 'p-own'));
+
+    final tile = find.byKey(const ValueKey('hide-from-catalog'));
+    expect(tile, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    expect(find.text('Ocultar en catálogo'), findsOneWidget);
+
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('save-product')));
+    await tester.tap(find.byKey(const ValueKey('save-product')));
+    await tester.pump();
+
+    final saved = store.productById('p-own')!;
+    expect(saved.hiddenFromCatalog, isTrue);
+    expect(saved.stock, 6);
+    expect(saved.isOutOfStock, isFalse);
+    expect(store.filteredProducts.single.stock, 6);
+  });
+
   testWidgets('new product form keeps save only at the bottom', (tester) async {
     _setTallView(tester);
     await tester.pumpWidget(_formApp(AppStore()));
@@ -965,6 +994,95 @@ void main() {
     expect(find.byKey(const ValueKey('lot-weight')), findsOneWidget);
     expect(find.byKey(const ValueKey('lot-quantity')), findsNothing);
     expect(find.text('El modo queda igual al de la prenda.'), findsOneWidget);
+  });
+
+  testWidgets('a new weight garment saves kilos and a piece count', (
+    tester,
+  ) async {
+    _setTallView(tester);
+    final store = AppStore();
+    addTearDown(store.dispose);
+    await tester.pumpWidget(_formApp(store));
+    await tester.pump();
+
+    await tester.enterText(_fieldWithHint('Ej. Campera de cuero'), 'Bulto');
+    final price = _fieldWithHint('Ej. 12.500');
+    await tester.ensureVisible(price);
+    await tester.enterText(price, '10000');
+    await tester.ensureVisible(find.text('Por kilo'));
+    await tester.tap(find.text('Por kilo'));
+    await tester.pump();
+
+    final kilos = find.byKey(const ValueKey('product-weight'));
+    await tester.ensureVisible(kilos);
+    await tester.enterText(kilos, '12,5');
+    final pieces = find.byKey(const ValueKey('product-piece-count'));
+    await tester.ensureVisible(pieces);
+    await tester.enterText(pieces, '24');
+    await tester.ensureVisible(find.byKey(const ValueKey('save-product')));
+    await tester.tap(find.byKey(const ValueKey('save-product')));
+    await tester.pump();
+
+    final saved = store.products.single;
+    expect(saved.byWeight, isTrue);
+    expect(saved.weightKg, 12.5);
+    expect(saved.pieceCount, 24);
+    expect(saved.sizes, isEmpty);
+  });
+
+  test('an order buys a weight garment by its piece count', () async {
+    final store = AppStore();
+    addTearDown(store.dispose);
+    final stamp = DateTime.utc(2026, 9, 11);
+    await store.upsertProduct(
+      Product(
+        id: 'p-kg',
+        name: 'Bulto',
+        sku: 'B-1',
+        brand: 'Test',
+        price: 10000,
+        images: const [],
+        variants: [
+          ProductVariant(
+            size: Product.pieceSize,
+            color: Product.pieceColor,
+            stock: 5,
+            layers: [StockLayer(lotId: 'lk', quantity: 5, receivedAt: stamp)],
+          ),
+        ],
+        createdAt: stamp,
+        updatedAt: stamp,
+        byWeight: true,
+        weightKg: 4,
+      ),
+    );
+    final customer = await seedTestCustomer(store);
+    final order = store.createOrder(customer);
+    final product = store.productById('p-kg')!;
+
+    expect(
+      store.addToOrder(
+        product,
+        product.pieceVariant!,
+        quantity: 2,
+        orderId: order.id,
+      ),
+      isTrue,
+    );
+    expect(order.lines.single.quantity, 2);
+    expect(
+      store.addToOrder(
+        product,
+        product.pieceVariant!,
+        quantity: 9,
+        orderId: order.id,
+      ),
+      isTrue,
+    );
+    expect(order.lines.single.quantity, 5);
+    expect(store.saveOrderStock(order.id), SaveStockResult.saved);
+    expect(store.productById('p-kg')!.pieceCount, 0);
+    expect(store.productById('p-kg')!.weightKg, 4);
   });
 }
 

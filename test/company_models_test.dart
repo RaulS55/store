@@ -109,8 +109,10 @@ void main() {
     expect(company.toMap()['phone'], isNull);
     expect(company.dollarRate, isNull);
     expect(company.showPricesInDollars, isFalse);
+    expect(company.includeCustomerNameInInvoice, isFalse);
     expect(company.toMap()['dollarRate'], isNull);
     expect(company.toMap()['showPricesInDollars'], isFalse);
+    expect(company.toMap()['includeCustomerNameInInvoice'], isFalse);
 
     final withPhone = Company.fromMap('co1', {
       'name': 'Moda Stock',
@@ -205,6 +207,17 @@ void main() {
     final hidden = priced.copyWith(showPricesInDollars: false);
     expect(hidden.dollarRate, 1500);
     expect(hidden.showPricesInDollars, isFalse);
+    expect(hidden.includeCustomerNameInInvoice, isFalse);
+
+    final named = priced.copyWith(includeCustomerNameInInvoice: true);
+    expect(named.includeCustomerNameInInvoice, isTrue);
+    expect(
+      Company.fromMap(
+        'co1',
+        named.toMap()..['createdAt'] = createdAt,
+      ).includeCustomerNameInInvoice,
+      isTrue,
+    );
     expect(
       Company.fromMap(
         'co1',

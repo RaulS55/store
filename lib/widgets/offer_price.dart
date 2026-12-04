@@ -69,32 +69,31 @@ class OfferPrice extends StatelessWidget {
     final client = quoteSettings?.client ?? false;
     final quoting = quote || client;
     final showLabel = labeled && !client;
-    final view = client
-        ? MoneyCurrency.ars
-        : quoting
-        ? moneyView(
-            showPricesInDollars: quoteSettings?.show ?? false,
-            dollarRate: quoteSettings?.rate,
-          )
-        : MoneyCurrency.ars;
+    final showDollars = quoting && !client && (quoteSettings?.show ?? false);
+    final rate = quoteSettings?.rate;
     final list = quoting
         ? _quoted(
             product.listQuote,
-            view,
-            quoteSettings?.rate,
+            MoneyCurrency.ars,
+            rate,
             labeled: showLabel,
           )
         : _money(product.price, labeled: showLabel);
     final selling = quoting
         ? _quoted(
             product.sellingQuote,
-            view,
-            quoteSettings?.rate,
+            MoneyCurrency.ars,
+            rate,
             labeled: showLabel,
           )
         : _money(product.sellingPrice, labeled: showLabel);
+    final dollars = showDollars ? _dollar(product.sellingQuote, rate) : null;
     if (!product.onSale) {
-      return Text(sku.isEmpty ? list : '$sku · $list', style: priceStyle);
+      return _PriceWithDollar(
+        amount: sku.isEmpty ? list : '$sku · $list',
+        dollars: dollars,
+        style: priceStyle,
+      );
     }
 
     final listStyle = theme.textTheme.bodySmall?.copyWith(
@@ -127,13 +126,68 @@ class OfferPrice extends StatelessWidget {
             ),
           ],
         ),
-        Text(
-          selling,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: priceStyle,
-        ),
+        _PriceWithDollar(amount: selling, dollars: dollars, style: priceStyle),
       ],
+    );
+  }
+
+  String? _dollar(MoneyQuote amount, double? rate) {
+    final shown = amount.amountIn(MoneyCurrency.usd, currentRate: rate);
+    if (shown == null) return null;
+    final text = formatQuotedAmount(shown, MoneyCurrency.usd);
+    if (text.isEmpty) return null;
+    return text;
+  }
+}
+
+class _PriceWithDollar extends StatelessWidget {
+  const _PriceWithDollar({
+    required this.amount,
+    required this.style,
+    this.dollars,
+  });
+
+  final String amount;
+  final TextStyle? style;
+  final String? dollars;
+
+  @override
+  Widget build(BuildContext context) {
+    final price = Text(
+      amount,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final side = dollars;
+    if (side == null || side.isEmpty) return price;
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    final size = base.fontSize ?? 14;
+    final dollar = Text(
+      side,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: base.copyWith(
+        color: AppColors.stockOk,
+        fontSize: size * 0.8,
+        fontWeight: FontWeight.w600,
+        decoration: TextDecoration.none,
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bounded = constraints.maxWidth.isFinite;
+        return Row(
+          mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            if (bounded) Flexible(child: price) else price,
+            const SizedBox(width: 6),
+            if (bounded) Flexible(child: dollar) else dollar,
+          ],
+        );
+      },
     );
   }
 }

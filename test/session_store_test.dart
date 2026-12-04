@@ -641,6 +641,12 @@ void main() {
     await session.setCompanyDollar(dollarRate: null, showPricesInDollars: true);
     expect(session.company?.dollarRate, isNull);
     expect(session.company?.showPricesInDollars, isFalse);
+
+    expect(session.company?.includeCustomerNameInInvoice, isFalse);
+    await session.setIncludeCustomerNameInInvoice(true);
+    expect(session.company?.includeCustomerNameInInvoice, isTrue);
+    await session.setIncludeCustomerNameInInvoice(false);
+    expect(session.company?.includeCustomerNameInInvoice, isFalse);
     expect(session.catalogShareUrl(), '/catalogo/${session.companyId}');
   });
 
@@ -757,6 +763,16 @@ void main() {
     );
     await expectLater(
       session.setCompanyDollar(dollarRate: 1500, showPricesInDollars: true),
+      throwsA(
+        isA<SessionException>().having(
+          (error) => error.message,
+          'message',
+          'Solo el propietario o un administrador puede cambiar la configuración.',
+        ),
+      ),
+    );
+    await expectLater(
+      session.setIncludeCustomerNameInInvoice(true),
       throwsA(
         isA<SessionException>().having(
           (error) => error.message,

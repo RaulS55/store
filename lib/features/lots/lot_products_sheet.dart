@@ -100,9 +100,7 @@ class _LotProductsSheet extends StatelessWidget {
                       final units = product.unitsInLot(lotId);
                       final subtitle =
                           product.byWeight && product.lotId.trim() == lotId
-                          ? product.weightKg <= 0
-                                ? 'Sin stock en este lote'
-                                : '${KiloFormat.of(product.weightKg)} kg en este lote'
+                          ? '${weightGarmentStock(product)} en este lote'
                           : units == 0
                           ? 'Sin stock en este lote'
                           : units == 1

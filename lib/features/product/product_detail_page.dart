@@ -15,6 +15,7 @@ import '../../widgets/product_image.dart';
 import '../../widgets/product_image_pager.dart';
 import '../../widgets/product_meta_chips.dart';
 import '../../widgets/product_phone_gallery.dart';
+import '../../widgets/qty_stepper.dart';
 import '../../widgets/stock_dot.dart';
 import '../../widgets/variant_picker.dart';
 import '../order/order_actions.dart';
@@ -41,6 +42,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   int _index = 0;
   VariantSelection _selection = const VariantSelection();
   final Map<String, int> _quantities = {};
+  var _pieceQty = 1;
   String? _prefetchedId;
 
   /// Tras agregar al pedido, no reponer la elección ni el talle único
@@ -99,6 +101,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     setState(() => _quantities[_quantityKey(variant)] = quantity);
   }
 
+  int _pieceQuantity(Product product) {
+    final cap = product.pieceCount < 1 ? 1 : product.pieceCount;
+    if (_pieceQty < 1) return 1;
+    if (_pieceQty > cap) return cap;
+    return _pieceQty;
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
@@ -110,7 +119,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
     final images = product.images.isEmpty ? [''] : product.images;
     final variants = selection.addableVariants(product);
-    final canAdd = variants.isNotEmpty;
+    final canAdd = product.byWeight
+        ? product.pieceCount > 0
+        : variants.isNotEmpty;
     final variant = variants.length == 1 ? variants.first : null;
     final wide = AppBreakpoints.isWide(context);
     final canDelete = canDeleteProduct(context);
@@ -199,6 +210,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       onSelection: _onSelection,
                       quantityFor: _quantityFor,
                       onQuantityChanged: _setQuantity,
+                      pieceQty: _pieceQuantity(product),
+                      onPieceQty: (value) => setState(() => _pieceQty = value),
                       canAdd: canAdd,
                       variant: variant,
                       onAdd: () => _add(store, product),
@@ -281,7 +294,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 ],
               ),
             ),
-            if (!wide && !product.byWeight)
+            if (!wide && (!product.byWeight || product.pieceCount > 0))
               SafeArea(
                 top: false,
                 child: Padding(
@@ -289,6 +302,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (product.byWeight)
+                        _PieceQtyRow(
+                          quantity: _pieceQuantity(product),
+                          max: product.pieceCount,
+                          onChanged: (value) =>
+                              setState(() => _pieceQty = value),
+                        ),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -300,7 +320,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                           label: const Text('Agregar al pedido'),
                         ),
                       ),
-                      if (!canAdd && product.stock <= 0)
+                      if (!canAdd && !product.byWeight && product.stock <= 0)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
@@ -320,6 +340,29 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   Future<void> _add(AppStore store, Product product) async {
+    if (product.byWeight) {
+      final variant = product.pieceVariant;
+      if (variant == null || variant.stock <= 0) return;
+      final order = await showOrderTargetSheet(context);
+      if (order == null || !mounted) return;
+      final quantity = _pieceQuantity(product);
+      final added = store.addToOrder(
+        product,
+        variant,
+        quantity: quantity,
+        orderId: order.id,
+      );
+      if (!added || !mounted) return;
+      setState(() => _pieceQty = 1);
+      AppSnackBar.show(
+        context,
+        content: Text(
+          'Agregada a ${order.customer.name}: ${product.name} · $quantity',
+        ),
+      );
+      context.push('/pedido/${order.id}');
+      return;
+    }
     final variants = _effective(product).addableVariants(product);
     if (variants.isEmpty) return;
     final order = await showOrderTargetSheet(context);
@@ -364,6 +407,8 @@ class _WideDetail extends StatelessWidget {
     required this.onSelection,
     required this.quantityFor,
     required this.onQuantityChanged,
+    required this.pieceQty,
+    required this.onPieceQty,
     required this.canAdd,
     required this.variant,
     required this.onAdd,
@@ -380,6 +425,8 @@ class _WideDetail extends StatelessWidget {
   final ValueChanged<VariantSelection> onSelection;
   final int Function(ProductVariant variant) quantityFor;
   final void Function(ProductVariant variant, int quantity) onQuantityChanged;
+  final int pieceQty;
+  final ValueChanged<int> onPieceQty;
   final bool canAdd;
   final ProductVariant? variant;
   final VoidCallback onAdd;
@@ -494,9 +541,17 @@ class _WideDetail extends StatelessWidget {
                 lotSection!,
               ],
               const SizedBox(height: 16),
-              if (product.byWeight)
-                _WeightDetail(product: product)
-              else ...[
+              if (product.byWeight) ...[
+                _WeightDetail(product: product),
+                if (product.pieceCount > 0) ...[
+                  const SizedBox(height: 12),
+                  _PieceQtyRow(
+                    quantity: pieceQty,
+                    max: product.pieceCount,
+                    onChanged: onPieceQty,
+                  ),
+                ],
+              ] else ...[
                 if (product.showsSizeSummary) ...[
                   ..._productSizeAttrs(product),
                   const SizedBox(height: 12),
@@ -510,7 +565,7 @@ class _WideDetail extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 12),
-              if (!product.byWeight)
+              if (!product.byWeight || product.pieceCount > 0)
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
@@ -565,6 +620,43 @@ class _LotSection extends StatelessWidget {
   }
 }
 
+class _PieceQtyRow extends StatelessWidget {
+  const _PieceQtyRow({
+    required this.quantity,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final int quantity;
+  final int max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Cantidad',
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+          QtyStepper(
+            key: const ValueKey('weight-piece-qty'),
+            value: quantity,
+            max: max < 1 ? 1 : max,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _WeightDetail extends StatelessWidget {
   const _WeightDetail({required this.product});
 
@@ -589,7 +681,7 @@ class _TotalStock extends StatelessWidget {
     final low = !out && product.isLowStock;
     final color = out || low ? AppColors.stockLow : AppColors.stockOk;
     final label = product.byWeight
-        ? (out ? 'Sin stock' : '${KiloFormat.of(product.weightKg)} kg')
+        ? weightGarmentStock(product)
         : (out ? 'Sin stock' : '${product.stock} en stock');
     return Row(
       mainAxisSize: MainAxisSize.min,

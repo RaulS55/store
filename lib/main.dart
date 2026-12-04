@@ -280,6 +280,9 @@ class _ModaStockAppState extends State<ModaStockApp> {
       dollarRate: session.company?.dollarRate,
       showPricesInDollars: session.company?.showPricesInDollars ?? false,
     );
+    store.setIncludeCustomerNameInInvoice(
+      session.company?.includeCustomerNameInInvoice ?? false,
+    );
   }
 
   @override

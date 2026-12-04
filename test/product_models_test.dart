@@ -466,6 +466,44 @@ void main() {
     expect(product.weightKg, 0);
     expect(product.sizeRange, isEmpty);
     expect(product.toMap().containsKey('byWeight'), isFalse);
+    expect(product.hiddenFromCatalog, isFalse);
+    expect(product.toMap().containsKey('hiddenFromCatalog'), isFalse);
+  });
+
+  test('hiding a garment from the catalog only changes the client view', () {
+    final product = testProduct(stock: 6).copyWith(hiddenFromCatalog: true);
+    final stored = Product.fromMap(product.id, product.toMap());
+
+    expect(stored.hiddenFromCatalog, isTrue);
+    expect(stored.toMap()['hiddenFromCatalog'], isTrue);
+    expect(stored.stock, 6);
+    expect(stored.isOutOfStock, isFalse);
+
+    final client = stored.forClientCatalog;
+    expect(client.isOutOfStock, isTrue);
+    expect(client.stock, 0);
+    expect(client.sizes, stored.sizes);
+    expect(client.colors, stored.colors);
+    expect(stored.stock, 6);
+
+    final weight = Product(
+      id: 'p-kg',
+      name: 'Bulto',
+      sku: 'B-1',
+      brand: 'Test',
+      price: 10000,
+      images: const [],
+      variants: const [],
+      createdAt: stamp,
+      updatedAt: stamp,
+      byWeight: true,
+      weightKg: 4,
+      hiddenFromCatalog: true,
+    );
+    expect(weight.isOutOfStock, isFalse);
+    expect(weight.forClientCatalog.weightKg, 0);
+    expect(weight.forClientCatalog.isOutOfStock, isTrue);
+    expect(weight.weightKg, 4);
   });
 
   test('a weight garment stores kilos and an optional size range', () {
@@ -497,6 +535,41 @@ void main() {
     expect(stored.toMap()['byWeight'], isTrue);
     expect(stored.toMap()['weightKg'], 12.5);
     expect(stored.toMap()['sizeRange'], 'S - XXL');
+  });
+
+  test('a weight garment stores a piece count for the purchase', () {
+    final product = Product(
+      id: 'p1',
+      name: 'Bulto',
+      sku: 'B-1',
+      brand: 'Test',
+      price: 10000,
+      images: const [],
+      variants: const [
+        ProductVariant(
+          size: Product.pieceSize,
+          color: Product.pieceColor,
+          stock: 8,
+        ),
+      ],
+      createdAt: stamp,
+      updatedAt: stamp,
+      byWeight: true,
+      weightKg: 12.5,
+    );
+    final stored = Product.fromMap(product.id, product.toMap());
+
+    expect(stored.pieceCount, 8);
+    expect(stored.pieceVariant?.stock, 8);
+    expect(stored.sizes, isEmpty);
+    expect(stored.colors, isEmpty);
+    expect(stored.variantSku(stored.pieceVariant!), 'B-1');
+
+    final hidden = stored.copyWith(hiddenFromCatalog: true).forClientCatalog;
+    expect(hidden.pieceCount, 0);
+    expect(hidden.weightKg, 0);
+    expect(stored.pieceCount, 8);
+    expect(stored.weightKg, 12.5);
   });
 
   test('sale price counts only as a discount and round-trips', () {

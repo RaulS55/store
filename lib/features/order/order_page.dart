@@ -788,7 +788,7 @@ class _LineTile extends StatelessWidget {
                   ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
                 ),
                 Text(
-                  '${line.variant.size} · ${line.variant.color}',
+                  line.optionLabel,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (outOfStock)

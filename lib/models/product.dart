@@ -705,6 +705,7 @@ class Product {
     this.byWeight = false,
     this.weightKg = 0,
     this.sizeRange = '',
+    this.hiddenFromCatalog = false,
   });
 
   final String id;
@@ -727,6 +728,9 @@ class Product {
   final bool byWeight;
   final double weightKg;
   final String sizeRange;
+
+  /// El cliente ve la prenda como sin stock. El stock del negocio no cambia.
+  final bool hiddenFromCatalog;
 
   bool get isDeleted => deletedAt != null;
 
@@ -915,9 +919,47 @@ class Product {
 
   static const lowStockThreshold = 8;
 
+  /// Talle y color internos de la cantidad que se compra en una prenda por kilo.
+  static const pieceSize = '—';
+  static const pieceColor = 'Único';
+
   int get stock => variants.fold(0, (sum, variant) => sum + variant.stock);
 
+  ProductVariant? get pieceVariant {
+    if (!byWeight) return null;
+    return variantFor(pieceSize, pieceColor);
+  }
+
+  /// Unidades que se pueden comprar. El peso queda aparte.
+  int get pieceCount => pieceVariant?.stock ?? 0;
+
   bool get isOutOfStock => byWeight ? weightKg <= 0 : stock <= 0;
+
+  /// Presentación para el catálogo del cliente. Ocultarla no toca el stock guardado.
+  Product get forClientCatalog {
+    if (!hiddenFromCatalog) return this;
+    if (byWeight) {
+      if (weightKg <= 0 && pieceCount <= 0) return this;
+      return copyWith(
+        weightKg: 0,
+        variants: [
+          for (final variant in variants)
+            variant.stock <= 0
+                ? variant
+                : variant.copyWith(stock: 0, layers: const []),
+        ],
+      );
+    }
+    if (isOutOfStock) return this;
+    return copyWith(
+      variants: [
+        for (final variant in variants)
+          variant.stock <= 0
+              ? variant
+              : variant.copyWith(stock: 0, layers: const []),
+      ],
+    );
+  }
 
   bool get isLowStock => byWeight
       ? weightKg <= 0
@@ -930,6 +972,7 @@ class Product {
   String get audienceLabel => audience?.label ?? '';
 
   List<String> get sizes {
+    if (byWeight) return const [];
     final seen = <String>{};
     return ApparelSizes.sorted([
       for (final variant in variants)
@@ -947,6 +990,7 @@ class Product {
   }
 
   List<SwatchColor> get colors {
+    if (byWeight) return const [];
     final seen = <String>{};
     return [
       for (final variant in variants)
@@ -1049,8 +1093,10 @@ class Product {
         .fold(0, (sum, v) => sum + v.stock);
   }
 
-  String variantSku(ProductVariant variant) =>
-      '$sku-${variant.effectiveSkuSuffix}';
+  String variantSku(ProductVariant variant) {
+    if (byWeight) return sku;
+    return '$sku-${variant.effectiveSkuSuffix}';
+  }
 
   /// Base SKU, or a variant code when [query] looks like one (`TST-0001-M-NEGRO`).
   bool matchesCodeQuery(String query) {
@@ -1112,6 +1158,7 @@ class Product {
       sizeRange: data['byWeight'] == true
           ? (data['sizeRange'] as String? ?? '').trim()
           : '',
+      hiddenFromCatalog: data['hiddenFromCatalog'] == true,
     );
   }
 
@@ -1158,6 +1205,7 @@ class Product {
       if (byWeight) 'weightKg': weightKg,
       if (byWeight && sizeRange.trim().isNotEmpty)
         'sizeRange': sizeRange.trim(),
+      if (hiddenFromCatalog) 'hiddenFromCatalog': true,
     };
   }
 
@@ -1201,6 +1249,7 @@ class Product {
     bool? byWeight,
     double? weightKg,
     String? sizeRange,
+    bool? hiddenFromCatalog,
   }) {
     return Product(
       id: id ?? this.id,
@@ -1223,6 +1272,7 @@ class Product {
       byWeight: byWeight ?? this.byWeight,
       weightKg: weightKg ?? this.weightKg,
       sizeRange: sizeRange ?? this.sizeRange,
+      hiddenFromCatalog: hiddenFromCatalog ?? this.hiddenFromCatalog,
     );
   }
 }

@@ -473,7 +473,7 @@ class _LineTile extends StatelessWidget {
                   ).textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
                 ),
                 Text(
-                  '${line.variant.size} · ${line.variant.color}',
+                  line.optionLabel,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (line.product.onSale && !line.hasCustomPrice)
@@ -566,7 +566,7 @@ class _RequestedTile extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${line.quantity}× ${line.variant.size} · ${line.variant.color}',
+                    '${line.quantity}× ${line.optionLabel}',
                     style: textTheme.bodySmall?.copyWith(
                       color: AppColors.slate,
                     ),

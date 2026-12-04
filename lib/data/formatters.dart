@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../models/product.dart';
+
 class MoneyFormat {
   static String compact(double value) => _format(value, decimals: 0);
 
@@ -49,6 +51,17 @@ class MoneyFormat {
     final fraction = (cents % 100).toString().padLeft(2, '0');
     return '$sign\$${groupDigits('$whole')},$fraction';
   }
+}
+
+String weightGarmentStock(Product product) {
+  final kilos = product.weightKg <= 0
+      ? ''
+      : '${KiloFormat.of(product.weightKg)} kg';
+  if (product.pieceCount <= 0) {
+    return kilos.isEmpty ? 'Sin stock' : kilos;
+  }
+  if (kilos.isEmpty) return '${product.pieceCount} u';
+  return '${product.pieceCount} u · $kilos';
 }
 
 class KiloFormat {

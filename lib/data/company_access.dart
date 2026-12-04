@@ -82,4 +82,6 @@ abstract class CompanyAccess {
     required double? dollarRate,
     required bool showPricesInDollars,
   });
+
+  Future<void> updateCompanyInvoiceCustomerName(String companyId, bool enabled);
 }
