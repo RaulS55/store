@@ -289,7 +289,21 @@ class _RequestCard extends StatelessWidget {
                 _linesLabel(request),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
-              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: ValueKey('request-detail-${request.id}'),
+                  onPressed: () => _showRequestDetail(context, request),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Ver detalle'),
+                ),
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -304,6 +318,7 @@ class _RequestCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
+                    flex: 2,
                     child: FilledButton(
                       key: ValueKey('approve-request-${request.id}'),
                       onPressed: busy ? null : () => _approve(context),
@@ -317,7 +332,10 @@ class _RequestCard extends StatelessWidget {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Aprobar'),
+                          : const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Aceptar y reservar stock'),
+                            ),
                     ),
                   ),
                 ],
@@ -330,13 +348,33 @@ class _RequestCard extends StatelessWidget {
   }
 
   Future<void> _approve(BuildContext context) async {
+    final name = catalogCustomerName(request.customerName);
+    final message = request.isAddition
+        ? '¿Aceptar la suma de prendas de $name y reservar el stock? Las prendas se agregan al pedido y quedan reservadas.'
+        : '¿Aceptar el pedido de $name y reservar el stock? El pedido se carga en Pedidos y las prendas quedan reservadas.';
+    final confirmed = await showAppConfirmDialog(
+      context: context,
+      title: 'Aceptar y reservar stock',
+      message: message,
+      confirmLabel: 'Sí, aceptar',
+      icon: Icons.inventory_2_outlined,
+      destructive: false,
+    );
+    if (!confirmed || !context.mounted) return;
     final store = context.read<AppStore>();
     try {
       final order = await store.approveCatalogRequest(request.id);
       if (!context.mounted) return;
+      final stock = store.saveOrderStock(order.id);
+      final stockNote = switch (stock) {
+        SaveStockResult.saved ||
+        SaveStockResult.unchanged => ' Se reservó el stock.',
+        SaveStockResult.insufficient =>
+          ' No hay stock suficiente para reservar.',
+      };
       AppSnackBar.show(
         context,
-        content: Text('Se cargó el pedido ${order.orderNumber}.'),
+        content: Text('Se cargó el pedido ${order.orderNumber}.$stockNote'),
       );
     } on SessionException catch (error) {
       if (!context.mounted) return;
@@ -563,9 +601,20 @@ class _RequestDetailDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final approved = request.isApproved;
-    final status = approved ? 'Aprobado' : 'Rechazado';
-    final statusColor = approved ? AppColors.stockOk : AppColors.stockLow;
-    final when = request.resolvedAt ?? request.updatedAt;
+    final pending = request.isPending;
+    final status = pending
+        ? 'Pendiente'
+        : approved
+        ? 'Aprobado'
+        : 'Rechazado';
+    final statusColor = pending
+        ? AppColors.slate
+        : approved
+        ? AppColors.stockOk
+        : AppColors.stockLow;
+    final when = pending
+        ? request.createdAt
+        : (request.resolvedAt ?? request.updatedAt);
     final number = orderNumber?.trim() ?? '';
     return Dialog(
       key: ValueKey('request-detail-dialog-${request.id}'),
@@ -635,7 +684,9 @@ class _RequestDetailDialog extends StatelessWidget {
                       if (!approved) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'No se cargó en Pedidos.',
+                          pending
+                              ? 'Todavía no se cargó en Pedidos.'
+                              : 'No se cargó en Pedidos.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.slate,
                           ),

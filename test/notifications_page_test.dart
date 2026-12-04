@@ -67,6 +67,7 @@ void main() {
     await guest.submit(name: 'Juan Pérez', phone: '+54 9 11 5555-1234');
 
     final business = AppStore(
+      products: products,
       customers: customers,
       orderAccess: orders,
       catalogRequests: requests,
@@ -87,10 +88,27 @@ void main() {
     expect(find.textContaining('Pedido nuevo del catálogo'), findsOneWidget);
     expect(find.text('2× TST-0001-M-NEGRO · Remera test M'), findsOneWidget);
 
-    await tester.tap(find.text('Aprobar'));
+    await tester.tap(find.text('Ver detalle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Detalle del pedido'), findsOneWidget);
+    expect(find.text('Pendiente'), findsOneWidget);
+    expect(find.text('Todavía no se cargó en Pedidos.'), findsOneWidget);
+    await tester.tap(find.text('Cerrar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Aprobar'), findsNothing);
+    await tester.tap(find.text('Aceptar y reservar stock'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aceptar y reservar stock'), findsOneWidget);
+    expect(orders.orders['co1'], isNull);
+
+    await tester.tap(find.text('Aceptar y reservar stock'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sí, aceptar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aceptar y reservar stock'), findsNothing);
     expect(find.text('Rechazar'), findsNothing);
     expect(find.text('Aprobado'), findsOneWidget);
     expect(find.text('Juan Pérez (Catalogo)'), findsOneWidget);
@@ -111,6 +129,7 @@ void main() {
     expect(order.customer.name, 'Juan Pérez (Catalogo)');
     expect(order.customer.source, RecordSource.catalog);
     expect(order.lines.single.quantity, 2);
+    expect(order.stockReservations.single.quantity, 2);
     expect(order.ivaEnabled, isFalse);
     expect(customers.customers['co1']!.values.single.isCatalog, isTrue);
     expect(requests.requests['co1']!.values.single.isApproved, isTrue);
@@ -160,7 +179,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Rechazar'), findsNothing);
-    expect(find.text('Aprobar'), findsNothing);
+    expect(find.text('Aceptar y reservar stock'), findsNothing);
     expect(find.text('Rechazado'), findsOneWidget);
     expect(find.text('Ana (Catalogo)'), findsOneWidget);
     expect(find.byKey(const ValueKey('notifications-empty')), findsNothing);
