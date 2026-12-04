@@ -165,11 +165,7 @@ class ProductCard extends StatelessWidget {
                                   const SizedBox(width: 4),
                                   Text(
                                     product.byWeight
-                                        ? (product.pieceCount > 0
-                                              ? '${product.pieceCount}'
-                                              : product.weightKg <= 0
-                                              ? '0 kg'
-                                              : '${KiloFormat.of(product.weightKg)} kg')
+                                        ? weightThumbnailLabel(product)
                                         : '${product.stock}',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       fontWeight: FontWeight.w600,

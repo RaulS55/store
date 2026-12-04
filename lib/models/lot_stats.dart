@@ -112,6 +112,7 @@ LotStats computeLotStats({
   required List<DraftOrder> closedOrders,
   MoneyCurrency view = MoneyCurrency.ars,
   double? currentRate,
+  bool countReservedAsSold = false,
 }) {
   final live = <String, Product>{};
   for (final product in products) {
@@ -191,6 +192,21 @@ LotStats computeLotStats({
       _tallyCategory(categoryCounts, product).sold += units;
       soldValue += _lineUnit(line, view, currentRate) * units;
     }
+  }
+
+  if (countReservedAsSold) {
+    for (final tally in sizeCounts.values) {
+      tally.sold += tally.reserved;
+      tally.reserved = 0;
+    }
+    for (final tally in categoryCounts.values) {
+      tally.sold += tally.reserved;
+      tally.reserved = 0;
+    }
+    soldUnits += reservedUnits;
+    soldValue += reservedValue;
+    reservedUnits = 0;
+    reservedValue = 0;
   }
 
   final appSales = soldValue;
@@ -424,6 +440,7 @@ List<LotGarmentShare> garmentsForLotShare({
   required List<DraftOrder> closedOrders,
   String? size,
   String? category,
+  bool countReservedAsSold = false,
 }) {
   final bySize = size != null;
   final live = <String, Product>{};
@@ -503,6 +520,13 @@ List<LotGarmentShare> garmentsForLotShare({
       );
       if (units <= 0) continue;
       bump(product, (tally) => tally.sold += units);
+    }
+  }
+
+  if (countReservedAsSold) {
+    for (final tally in tallies.values) {
+      tally.sold += tally.reserved;
+      tally.reserved = 0;
     }
   }
 

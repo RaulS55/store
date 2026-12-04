@@ -116,6 +116,54 @@ void main() {
     expect(stats.expectedProfit, 80000);
   });
 
+  test('reserved garments count as sold when asked', () async {
+    final store = AppStore();
+    addTearDown(store.dispose);
+    final lot = testLot(id: 'l1', cost: 20000, quantity: 8, unitCost: 2500);
+    await store.upsertLot(lot);
+    final product = testProduct(id: 'p1', lotId: 'l1', stock: 8, price: 15000);
+    await store.upsertProduct(product);
+    final order = await seedTestOrder(store, product: product);
+    store.setLineQty(order.id, order.lines.first.lineKey, 2);
+    expect(store.saveOrderStock(order.id), SaveStockResult.saved);
+
+    final liveLot = store.lotById('l1')!;
+    final plain = store.statsForLot(liveLot);
+    final counted = store.statsForLot(liveLot, countReservedAsSold: true);
+    expect(plain.reservedUnits, 2);
+    expect(plain.soldUnits, 0);
+    expect(plain.currentProfit, 0);
+    expect(plain.recoveredPercent, 0);
+    expect(counted.availableUnits, plain.availableUnits);
+    expect(counted.reservedUnits, 0);
+    expect(counted.soldUnits, 2);
+    expect(counted.reservedValue, 0);
+    expect(counted.soldValue, 30000);
+    expect(counted.soldInAppValue, 30000);
+    expect(counted.garmentUnits, plain.garmentUnits);
+    expect(counted.garmentValue, plain.garmentValue);
+    expect(counted.expectedValue, plain.expectedValue);
+    expect(counted.expectedProfit, plain.expectedProfit);
+    expect(counted.currentProfit, 10000);
+    expect(counted.recoveredPercent, 100);
+    expect(counted.sizes.single.available, plain.availableUnits);
+    expect(counted.sizes.single.reserved, 0);
+    expect(counted.sizes.single.sold, 2);
+
+    final shares = garmentsForLotShare(
+      lot: liveLot,
+      products: store.products,
+      openOrders: store.orders,
+      closedOrders: store.closedOrders,
+      size: 'M',
+      countReservedAsSold: true,
+    );
+    expect(shares.single.available, 6);
+    expect(shares.single.reserved, 0);
+    expect(shares.single.sold, 2);
+    expect(shares.single.detail, '6 sin vender · 2 vendidas');
+  });
+
   test('other-channel sales recover the investment and stay capped at 100', () {
     final lot = testLot(
       cost: 40000,

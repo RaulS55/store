@@ -25,15 +25,22 @@ String _lotMoney(BuildContext context, double value) {
   return MoneyFormat.compact(value);
 }
 
-class LotDetailPage extends StatelessWidget {
+class LotDetailPage extends StatefulWidget {
   const LotDetailPage({super.key, required this.lotId});
 
   final String lotId;
 
   @override
+  State<LotDetailPage> createState() => _LotDetailPageState();
+}
+
+class _LotDetailPageState extends State<LotDetailPage> {
+  bool _countReservedAsSold = false;
+
+  @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
-    final lot = store.lotById(lotId);
+    final lot = store.lotById(widget.lotId);
     if (lot == null) {
       return SafeArea(
         child: Center(
@@ -52,7 +59,10 @@ class LotDetailPage extends StatelessWidget {
       );
     }
 
-    final stats = store.statsForLot(lot);
+    final stats = store.statsForLot(
+      lot,
+      countReservedAsSold: _countReservedAsSold,
+    );
     final showStats = canViewLotStats(context);
     final wide = AppBreakpoints.isWide(context);
     return SafeArea(
@@ -128,9 +138,25 @@ class LotDetailPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
+          CheckboxListTile(
+            key: const ValueKey('lot-count-reserved-as-sold'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Contar reservadas como vendidas'),
+            value: _countReservedAsSold,
+            onChanged: (value) {
+              setState(() => _countReservedAsSold = value ?? false);
+            },
+          ),
+          const SizedBox(height: 4),
           if (showStats)
-            _LotStats(lot: lot, stats: stats, wide: wide)
+            _LotStats(
+              lot: lot,
+              stats: stats,
+              wide: wide,
+              countReservedAsSold: _countReservedAsSold,
+            )
           else ...[
             _Section(
               title: 'Prendas',
@@ -148,16 +174,24 @@ class LotDetailPage extends StatelessWidget {
               const SizedBox(height: 12),
               _SizeSection(
                 sizes: stats.sizes,
-                onTap: (label) =>
-                    showLotShareSheet(context, lot: lot, size: label),
+                onTap: (label) => showLotShareSheet(
+                  context,
+                  lot: lot,
+                  size: label,
+                  countReservedAsSold: _countReservedAsSold,
+                ),
               ),
             ],
             if (!lot.byWeight && stats.categories.length > 1) ...[
               const SizedBox(height: 12),
               _CategorySection(
                 categories: stats.categories,
-                onTap: (label) =>
-                    showLotShareSheet(context, lot: lot, category: label),
+                onTap: (label) => showLotShareSheet(
+                  context,
+                  lot: lot,
+                  category: label,
+                  countReservedAsSold: _countReservedAsSold,
+                ),
               ),
             ],
           ],
@@ -180,11 +214,17 @@ class LotDetailPage extends StatelessWidget {
 }
 
 class _LotStats extends StatelessWidget {
-  const _LotStats({required this.lot, required this.stats, required this.wide});
+  const _LotStats({
+    required this.lot,
+    required this.stats,
+    required this.wide,
+    required this.countReservedAsSold,
+  });
 
   final Lot lot;
   final LotStats stats;
   final bool wide;
+  final bool countReservedAsSold;
 
   @override
   Widget build(BuildContext context) {
@@ -230,14 +270,23 @@ class _LotStats extends StatelessWidget {
     final sizes = !lot.byWeight && stats.sizes.length > 1
         ? _SizeSection(
             sizes: stats.sizes,
-            onTap: (label) => showLotShareSheet(context, lot: lot, size: label),
+            onTap: (label) => showLotShareSheet(
+              context,
+              lot: lot,
+              size: label,
+              countReservedAsSold: countReservedAsSold,
+            ),
           )
         : null;
     final categories = !lot.byWeight && stats.categories.length > 1
         ? _CategorySection(
             categories: stats.categories,
-            onTap: (label) =>
-                showLotShareSheet(context, lot: lot, category: label),
+            onTap: (label) => showLotShareSheet(
+              context,
+              lot: lot,
+              category: label,
+              countReservedAsSold: countReservedAsSold,
+            ),
           )
         : null;
     if (!wide) {

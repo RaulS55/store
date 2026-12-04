@@ -32,6 +32,7 @@ Future<void> showLotShareSheet(
   required Lot lot,
   String? size,
   String? category,
+  bool countReservedAsSold = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -42,6 +43,7 @@ Future<void> showLotShareSheet(
         lotId: lot.id,
         size: size,
         category: category,
+        countReservedAsSold: countReservedAsSold,
         onOpen: (productId) {
           Navigator.pop(sheetContext);
           context.push('/producto/$productId');
@@ -142,11 +144,13 @@ class _LotShareSheet extends StatelessWidget {
     required this.onOpen,
     this.size,
     this.category,
+    this.countReservedAsSold = false,
   });
 
   final String lotId;
   final String? size;
   final String? category;
+  final bool countReservedAsSold;
   final ValueChanged<String> onOpen;
 
   @override
@@ -162,6 +166,7 @@ class _LotShareSheet extends StatelessWidget {
             closedOrders: store.closedOrders,
             size: size,
             category: category,
+            countReservedAsSold: countReservedAsSold,
           );
     final title = lotShareTitle(size: size, category: category);
     final empty = category != null

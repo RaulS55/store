@@ -827,7 +827,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
     ];
   }
 
-  LotStats statsForLot(Lot lot) {
+  LotStats statsForLot(Lot lot, {bool countReservedAsSold = false}) {
     final view = moneyView(
       showPricesInDollars: showPricesInDollars,
       dollarRate: dollarRate,
@@ -839,10 +839,15 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       closedOrders: closedOrders,
       view: view,
       currentRate: dollarRate,
+      countReservedAsSold: countReservedAsSold,
     );
   }
 
-  CompanyStats statsForCompany({DateTime? from, DateTime? to}) {
+  CompanyStats statsForCompany({
+    DateTime? from,
+    DateTime? to,
+    bool countReservedAsSold = false,
+  }) {
     final view = moneyView(
       showPricesInDollars: showPricesInDollars,
       dollarRate: dollarRate,
@@ -857,6 +862,7 @@ class AppStore extends ChangeNotifier implements ProductFilterHost {
       to: to,
       view: view,
       currentRate: dollarRate,
+      countReservedAsSold: countReservedAsSold,
     );
   }
 

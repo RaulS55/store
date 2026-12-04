@@ -521,4 +521,72 @@ void main() {
       expect(order.lines.first.hasCustomPrice, isTrue);
     },
   );
+
+  test('reserved garments count as sold when asked', () async {
+    final store = AppStore();
+    addTearDown(store.dispose);
+    final product = testProduct(id: 'p1', stock: 8, price: 15000);
+    await store.upsertProduct(product);
+    final order = await seedTestOrder(store, product: product);
+    store.setLineQty(order.id, order.lines.first.lineKey, 2);
+    expect(store.saveOrderStock(order.id), SaveStockResult.saved);
+
+    final plain = store.statsForCompany();
+    final counted = store.statsForCompany(countReservedAsSold: true);
+    expect(counted.soldUnits, 2);
+    expect(counted.soldValue, 30000);
+    expect(counted.reservedUnits, 0);
+    expect(counted.reservedValue, 0);
+    expect(counted.reservedPaid, 0);
+    expect(counted.reservedCustomerCredit, 0);
+    expect(counted.reservedRemaining, 0);
+    expect(counted.availableUnits, plain.availableUnits);
+    expect(counted.availableValue, plain.availableValue);
+    expect(counted.garmentUnits, plain.garmentUnits);
+    expect(counted.garmentValue, plain.garmentValue);
+    expect(counted.expectedGross, plain.expectedGross);
+    expect(counted.expectedNet, plain.expectedNet);
+    expect(counted.expectedNetAfterExpenses, plain.expectedNetAfterExpenses);
+  });
+
+  test(
+    'a date range still adds current reservations when they count as sold',
+    () async {
+      final store = AppStore();
+      addTearDown(store.dispose);
+      final product = testProduct(id: 'p1', stock: 8, price: 15000);
+      await store.upsertProduct(product);
+      final reserved = await seedTestOrder(store, product: product);
+      store.setLineQty(reserved.id, reserved.lines.first.lineKey, 2);
+      expect(store.saveOrderStock(reserved.id), SaveStockResult.saved);
+
+      final other = await seedTestCustomer(
+        store,
+        customer: testCustomer(id: 'c-other', name: 'Ana López'),
+      );
+      final closed = store.createOrder(other);
+      final live = store.productById('p1')!;
+      store.addToOrder(live, live.variants.first);
+      expect(store.closeOrder(closed.id), isTrue);
+
+      final range = inclusiveLocalDayRange(
+        DateTime(2020, 1, 1),
+        DateTime(2020, 1, 31),
+      );
+      final plain = store.statsForCompany(from: range.from, to: range.to);
+      final counted = store.statsForCompany(
+        from: range.from,
+        to: range.to,
+        countReservedAsSold: true,
+      );
+      expect(plain.soldUnits, 0);
+      expect(plain.reservedUnits, 2);
+      expect(counted.soldUnits, 2);
+      expect(counted.soldValue, plain.reservedValue);
+      expect(counted.reservedUnits, 0);
+      expect(counted.garmentUnits, plain.garmentUnits);
+      expect(counted.expectedGross, plain.expectedGross);
+      expect(counted.expectedNet, plain.expectedNet);
+    },
+  );
 }

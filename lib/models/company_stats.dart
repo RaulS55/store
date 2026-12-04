@@ -85,6 +85,7 @@ CompanyStats computeCompanyStats({
   DateTime? to,
   MoneyCurrency view = MoneyCurrency.ars,
   double? currentRate,
+  bool countReservedAsSold = false,
 }) {
   final live = [
     for (final product in products)
@@ -164,22 +165,41 @@ CompanyStats computeCompanyStats({
     otherExpenses += expense.shownAmount(view, currentRate: currentRate);
   }
 
+  final garmentUnits = availableUnits + reservedUnits;
+  final garmentValue = availableValue + reservedValue;
   final expectedGross =
       availableValue + reservedValue + soldValueAllTime + soldElsewhere;
   final expectedNet = expectedGross - lotCost;
 
+  var shownReservedUnits = reservedUnits;
+  var shownReservedValue = reservedValue;
+  var shownReservedPaid = reservedPaid;
+  var shownReservedCustomerCredit = reservedCustomerCredit;
+  var shownReservedRemaining = reservedRemaining;
+  var shownSoldUnits = soldUnits;
+  var shownSoldValue = soldValue;
+  if (countReservedAsSold) {
+    shownSoldUnits += reservedUnits;
+    shownSoldValue += reservedValue;
+    shownReservedUnits = 0;
+    shownReservedValue = 0;
+    shownReservedPaid = 0;
+    shownReservedCustomerCredit = 0;
+    shownReservedRemaining = 0;
+  }
+
   return CompanyStats(
-    garmentUnits: availableUnits + reservedUnits,
+    garmentUnits: garmentUnits,
     availableUnits: availableUnits,
-    reservedUnits: reservedUnits,
+    reservedUnits: shownReservedUnits,
     availableValue: availableValue,
-    reservedValue: reservedValue,
-    reservedPaid: reservedPaid,
-    reservedCustomerCredit: reservedCustomerCredit,
-    reservedRemaining: reservedRemaining,
-    garmentValue: availableValue + reservedValue,
-    soldUnits: soldUnits,
-    soldValue: soldValue,
+    reservedValue: shownReservedValue,
+    reservedPaid: shownReservedPaid,
+    reservedCustomerCredit: shownReservedCustomerCredit,
+    reservedRemaining: shownReservedRemaining,
+    garmentValue: garmentValue,
+    soldUnits: shownSoldUnits,
+    soldValue: shownSoldValue,
     lotCost: lotCost,
     otherExpenses: otherExpenses,
     expectedGross: expectedGross,

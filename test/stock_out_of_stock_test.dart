@@ -251,6 +251,34 @@ void main() {
     expect(border.top.color, AppColors.stockLow);
   });
 
+  testWidgets('weight card badge shows units and kilos', (tester) async {
+    final product = testProduct().copyWith(
+      byWeight: true,
+      weightKg: 12.5,
+      variants: const [
+        ProductVariant(
+          size: Product.pieceSize,
+          color: Product.pieceColor,
+          stock: 8,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SizedBox(
+            width: 200,
+            height: 360,
+            child: ProductCard(product: product, onTap: () {}),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('8 x 12,5 Kg'), findsOneWidget);
+  });
+
   testWidgets('stock table marks out of stock rows in red', (tester) async {
     tester.view.physicalSize = const Size(1400, 800);
     tester.view.devicePixelRatio = 1;

@@ -31,6 +31,7 @@ class StatsPage extends StatefulWidget {
 class _StatsPageState extends State<StatsPage> {
   _StatsPeriod _period = _StatsPeriod.all;
   DateTimeRange? _customRange;
+  bool _countReservedAsSold = false;
 
   ({DateTime from, DateTime to})? get _range {
     switch (_period) {
@@ -47,10 +48,11 @@ class _StatsPageState extends State<StatsPage> {
 
   String get _soldSubtitle {
     final range = _range;
-    if (range == null) {
-      return 'Pedidos cerrados en la app.';
-    }
-    return 'Ventas del ${DateFormatters.short.format(range.from)} al ${DateFormatters.short.format(range.to)}.';
+    final base = range == null
+        ? 'Pedidos cerrados en la app.'
+        : 'Ventas del ${DateFormatters.short.format(range.from)} al ${DateFormatters.short.format(range.to)}.';
+    if (!_countReservedAsSold) return base;
+    return '$base Incluye las reservadas.';
   }
 
   Future<void> _pickCustomRange() async {
@@ -90,7 +92,11 @@ class _StatsPageState extends State<StatsPage> {
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
     final range = _range;
-    final stats = store.statsForCompany(from: range?.from, to: range?.to);
+    final stats = store.statsForCompany(
+      from: range?.from,
+      to: range?.to,
+      countReservedAsSold: _countReservedAsSold,
+    );
     final wide = AppBreakpoints.isWide(context);
     final unsold = _StatCard(
       title: 'Sin vender',
@@ -138,20 +144,35 @@ class _StatsPageState extends State<StatsPage> {
               context,
             ).textTheme.bodyMedium?.copyWith(color: AppColors.slate),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            key: const ValueKey('stats-count-reserved-as-sold'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Contar reservadas como vendidas'),
+            value: _countReservedAsSold,
+            onChanged: (value) {
+              setState(() => _countReservedAsSold = value ?? false);
+            },
+          ),
+          const SizedBox(height: 8),
           if (wide)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(child: unsold),
-                const SizedBox(width: 12),
-                Expanded(child: reserved),
+                if (!_countReservedAsSold) ...[
+                  const SizedBox(width: 12),
+                  Expanded(child: reserved),
+                ],
               ],
             )
           else ...[
             unsold,
-            const SizedBox(height: 12),
-            reserved,
+            if (!_countReservedAsSold) ...[
+              const SizedBox(height: 12),
+              reserved,
+            ],
           ],
           const SizedBox(height: 12),
           lots,

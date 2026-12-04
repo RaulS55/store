@@ -64,6 +64,16 @@ String weightGarmentStock(Product product) {
   return '${product.pieceCount} u · $kilos';
 }
 
+/// Texto del indicador sobre la foto en stock y catálogo.
+String weightThumbnailLabel(Product product) {
+  if (product.pieceCount > 0) {
+    final kilos = product.weightKg <= 0 ? '0' : KiloFormat.of(product.weightKg);
+    return '${product.pieceCount} x $kilos Kg';
+  }
+  if (product.weightKg <= 0) return '0 kg';
+  return '${KiloFormat.of(product.weightKg)} kg';
+}
+
 class KiloFormat {
   static String of(double value) {
     if (!value.isFinite || value <= 0) return '';

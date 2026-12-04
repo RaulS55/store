@@ -21,6 +21,7 @@ class LotsPage extends StatefulWidget {
 
 class _LotsPageState extends State<LotsPage> {
   final _search = TextEditingController();
+  bool _countReservedAsSold = false;
 
   @override
   void dispose() {
@@ -67,6 +68,20 @@ class _LotsPageState extends State<LotsPage> {
                     ],
                   ),
           ),
+          if (showStats)
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 0),
+              child: CheckboxListTile(
+                key: const ValueKey('lots-count-reserved-as-sold'),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Contar reservadas como vendidas'),
+                value: _countReservedAsSold,
+                onChanged: (value) {
+                  setState(() => _countReservedAsSold = value ?? false);
+                },
+              ),
+            ),
           Expanded(
             child: lots.isEmpty
                 ? _EmptyLots(searching: query.isNotEmpty)
@@ -77,7 +92,12 @@ class _LotsPageState extends State<LotsPage> {
                       final lot = lots[index];
                       return _LotCard(
                         lot: lot,
-                        stats: showStats ? store.statsForLot(lot) : null,
+                        stats: showStats
+                            ? store.statsForLot(
+                                lot,
+                                countReservedAsSold: _countReservedAsSold,
+                              )
+                            : null,
                         onTap: () => context.go('/lotes/${lot.id}'),
                       );
                     },
